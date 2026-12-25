@@ -7,13 +7,13 @@
 //   --kijk 90        draai de ruimte 0, 90, 180 of 270 graden (welke muur is de achterwand?)
 //   --draai 12       vaste draaiing in graden in plaats van automatisch rechtzetten
 //   --op -y          welke as wijst omhoog in het bestand: -y (Postshot), y, z of -z
-//   --punten 600000  aantal punten in het bestand
+//   --punten 700000  ongeveer hoeveel punten er in het bestand mogen
 //   --marge 0.15     hoeveel meter buiten de muren nog mee mag
 import { openSync, readSync, closeSync, statSync, existsSync } from 'node:fs'
 import { resolve, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { schrijfWolk, maakToeval } from './wolk.mjs'
+import { schrijfWolk, maakToeval, rooster } from './wolk.mjs'
 
 const wortel = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const stop = (t) => {
@@ -33,7 +33,7 @@ const { values: opt, positionals } = parseArgs({
     kijk: { type: 'string', default: '0' },
     draai: { type: 'string', default: 'auto' },
     op: { type: 'string', default: '-y' },
-    punten: { type: 'string', default: '600000' },
+    punten: { type: 'string', default: '700000' },
     marge: { type: 'string', default: '0.15' },
   },
 })
@@ -192,7 +192,7 @@ const plaats = (x, y, z) => {
 // verhouding van zijn oppervlak: vlakke muren lopen vol, details blijven scherp.
 const marge = +opt.marge
 const binnen = (p) => Math.abs(p[0]) < maat[0] / 2 + marge && p[1] > -0.08 && p[1] < hoogte + marge && Math.abs(p[2]) < maat[2] / 2 + marge
-const doel = isSplat ? +opt.punten : Math.min(+opt.punten, n)
+const doel = isSplat ? 6e6 : n
 const r = maakToeval(77)
 const normaal = () => {
   let v
@@ -216,6 +216,7 @@ for (let i = 0; i < n; i++) {
 if (!totaal) stop('Geen punten over na het bijsnijden. Klopt --op (de omhoog-as)?')
 const xyz = new Float32Array(doel * 3)
 const rgb = new Float32Array(doel * 3)
+const as = new Uint8Array(doel) // welke kant kijkt het vlak uit
 for (let k = 0, i = 0; k < doel; k++) {
   const t = ((k + r()) / doel) * totaal
   while (som[i] < t && i < n - 1) i++
@@ -229,6 +230,12 @@ for (let k = 0, i = 0; k < doel; k++) {
     x += (1 - 2 * (b * b + c * c)) * p + 2 * (a * b - w * c) * q + 2 * (a * c + w * b) * s
     y += 2 * (a * b + w * c) * p + (1 - 2 * (a * a + c * c)) * q + 2 * (b * c - w * a) * s
     z += 2 * (a * c - w * b) * p + 2 * (b * c + w * a) * q + (1 - 2 * (a * a + b * b)) * s
+    // de dunste kant van een splat staat haaks op het oppervlak
+    const plat = d[o + 7] < d[o + 8] ? (d[o + 7] < d[o + 9] ? 0 : 2) : d[o + 8] < d[o + 9] ? 1 : 2
+    const nor = plat === 0 ? [1 - 2 * (b * b + c * c), 2 * (a * b + w * c), 2 * (a * c - w * b)] : plat === 1 ? [2 * (a * b - w * c), 1 - 2 * (a * a + c * c), 2 * (b * c + w * a)] : [2 * (a * c + w * b), 2 * (b * c - w * a), 1 - 2 * (a * a + b * b)]
+    const [e, f, g] = naarOp(...nor)
+    const m = [Math.abs(ch * e + sh * g), Math.abs(f), Math.abs(-sh * e + ch * g)]
+    as[k] = m[0] > m[1] ? (m[0] > m[2] ? 0 : 2) : m[1] > m[2] ? 1 : 2
   }
   const u = plaats(x, y, z)
   for (let j = 0; j < 3; j++) {
@@ -238,8 +245,17 @@ for (let k = 0, i = 0; k < doel; k++) {
   }
 }
 const uit = join(doelmap, 'scan.bin')
-const klaar = schrijfWolk(uit, xyz, rgb, maat)
+// zoek de fijnste rasterstap waarbij het aantal punten nog past
+let fijn = 0.012
+let r1 = null
+for (let i = 0; i < 6; i++) {
+  r1 = rooster({ xyz, rgb, as, stap: fijn, minstens: isSplat ? 3 : 1 })
+  const teveel = r1.trap.length / +opt.punten
+  if (teveel <= 1.03) break
+  fijn *= Math.sqrt(teveel) * 1.01
+}
+const klaar = schrijfWolk(uit, r1.xyz, r1.rgb, maat, { stap: fijn, trap: r1.trap, kant: r1.kant })
 console.log(`  Rechtgezet: ${graden} graden gedraaid, schaal ${schaal.toFixed(3)}, vloer en plafond ${hoogte} m uit elkaar`)
 console.log(`  Ruimte: ${maat[0].toFixed(1)} m breed, ${maat[2].toFixed(1)} m diep`)
-console.log(`  Klaar: content/ruimtes/${ruimte}/scan.bin (${(klaar.bytes / 1e6).toFixed(1)} MB)`)
+console.log(`  Klaar: content/ruimtes/${ruimte}/scan.bin (${klaar.punten.toLocaleString('nl-BE')} punten om de ${(fijn * 100).toFixed(1)} cm, ${(klaar.bytes / 1e6).toFixed(1)} MB)`)
 console.log(`  Kijk in de browser. Verkeerde muur achteraan? Probeer --kijk 90, 180 of 270.\n`)

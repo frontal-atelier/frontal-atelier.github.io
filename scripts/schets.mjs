@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { schrijfWolk, maakToeval } from './wolk.mjs'
+import { schrijfWolk, maakToeval, rooster } from './wolk.mjs'
 import { RUIMTES } from './schetsen.mjs'
 
 const dit = fileURLToPath(import.meta.url)
@@ -220,6 +220,7 @@ function belicht(p, n) {
 const totaal = vormen.reduce((s, o) => s + o.opp * (o.v.dichtheid || 1), 0)
 const xyz = []
 const rgb = []
+const as = []
 for (const o of vormen) {
   const aantal = Math.max(40, Math.round(((o.opp * (o.v.dichtheid || 1)) / totaal) * punten))
   for (let i = 0; i < aantal; i++) {
@@ -229,11 +230,15 @@ for (const o of vormen) {
     const L = o.v.licht ? [1, 1, 1] : belicht(t.p, o.open ? [0, 0.6, 0.8] : t.n)
     const ruis = 1 + (r() - 0.5) * 0.08
     for (let k = 0; k < 3; k++) {
-      xyz.push(t.p[k] + (r() - 0.5) * 0.007)
+      xyz.push(t.p[k])
       const w = kl[k] * L[k] * ruis * (o.v.licht ? 1 : 1.5)
       rgb.push(Math.pow(Math.max(0, w / (1 + w * 0.32)), 1 / 1.75))
     }
+    const m = t.n.map(Math.abs)
+    as.push(m[0] > m[1] ? (m[0] > m[2] ? 0 : 2) : m[1] > m[2] ? 1 : 2)
   }
 }
-const k = schrijfWolk(pad, Float32Array.from(xyz), Float32Array.from(rgb), maat)
+const opp = vormen.reduce((s, o) => s + o.opp, 0)
+const raster = rooster({ xyz, rgb, as, stap: Math.sqrt(opp / (punten * 0.62)), minstens: 1 })
+const k = schrijfWolk(pad, raster.xyz, raster.rgb, maat, raster)
 console.log(`  ${wie}: ${k.punten.toLocaleString('nl-BE')} punten, ${(k.bytes / 1e6).toFixed(1)} MB`)

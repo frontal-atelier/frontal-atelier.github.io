@@ -15,6 +15,7 @@
     "scan": "node scripts/scan.mjs",
     "video": "node scripts/video.mjs",
     "schets": "node scripts/schets.mjs",
+    "gevel": "node scripts/gevel.mjs",
     "opname": "node scripts/opname.mjs"
   },
   "dependencies": {

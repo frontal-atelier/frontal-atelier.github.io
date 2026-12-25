@@ -1,6 +1,6 @@
 # Frontal Atelier
 
-Het gebouw aan de Anspachlaan als pointcloud. Buiten zie je een doorsnede in Frontal-blauw. Stap een ruimte binnen en je staat in de echte scan, met het werk en de gegevens van wie er zit.
+Het gebouw aan de Anspachlaan als pointcloud. Buiten sta je voor de gevel en schemeren de ruimtes erdoor. Stap binnen en je loopt door de echte scan, van de blauwe trap tot de achterkamer, met in elke ruimte het werk en de gegevens van wie er zit.
 
 | Verdiep | Ruimtes |
 | --- | --- |
@@ -56,6 +56,7 @@ Het script zet de vloer en muren recht, bepaalt de schaal en maakt er een klein 
 | De muren staan scheef | `--draai 12` (graden) |
 | De ruimte is te groot of te klein | `--hoogte 3.4` (echte hoogte in meter) |
 | De ruimte ligt op haar kant | `--op z`, `y` of `-z` |
+| Het bestand is te zwaar | `--punten 400000` |
 
 Fijner afstellen doe je in de browser: start `npm run dev`, open `http://localhost:5173/?stel#/laurens` en schuif tot het klopt. Het paneel geeft je de regels voor `profiel.md`.
 
@@ -85,10 +86,13 @@ npm run dev
 | `npm run build` | Maakt de site klaar in `dist/` |
 | `npm run video -- "clip.mov" victor "Titel"` | Verkleint een video en zet ze in de juiste map (vraagt ffmpeg) |
 | `npm run schets` | Tekent de schetsruimtes opnieuw |
+| `npm run gevel` | Maakt de gevel opnieuw uit `scripts/gevel/gevel.jpg` (vraagt ffmpeg en de foto, die staat niet in de repo) |
 
 ## Een ruimte toevoegen of verplaatsen
 
-De indeling staat in `content/gebouw.yml`. Maak een map in `content/ruimtes/` met een `profiel.md` en een scan, en zet de naam in de lijst. Het gebouw past zich aan de maten van de scans aan.
+De indeling staat in `content/gebouw.yml`. Maak een map in `content/ruimtes/` met een `profiel.md` en een scan, zet de naam in de lijst bij het juiste verdiep en geef de ruimte onder `plaatsen` haar plek in het gebouw.
+
+Waar je kan lopen staat in `content/looppad.json`: punten op ooghoogte, `[x, hoogte, z]` in meter. Je kan overal tot een halve meter naast dat pad staan.
 
 ## Easter eggs
 
@@ -109,10 +113,10 @@ Bij elke wijziging op `main` bouwt GitHub de site en zet ze online via GitHub Pa
 ## Hoe het in elkaar zit
 
 - `content/`: alles wat mensen aanpassen
-- `src/wereld/`: het 3D-gebouw. `punten.js` laadt en tekent een pointcloud, `gebouw.js` stapelt de ruimtes, `camera.js` doet de overgang van plat naar diep, `wereld.js` regelt kijken en stappen
+- `src/wereld/`: het 3D-gebouw. `punten.js` laadt en tekent een pointcloud, `licht.js` maakt er één beeld van met gloed en korrel, `gebouw.js` zet de ruimtes op hun plaats, `pad.js` weet waar je kan lopen, `camera.js` doet de overgang van plat naar diep, `wereld.js` regelt kijken en stappen
 - `src/ui/`: paneel, kijker en afstelhulp
 - `scripts/`: scans, video's en controle
 
-Een `scan.bin` bevat punten in willekeurige volgorde. Een telefoon leest alleen het begin en ziet zo de hele ruimte met minder punten.
+Een `scan.bin` bevat punten op een fijn raster, van grof naar fijn. Een telefoon leest alleen het begin en ziet zo de hele ruimte met minder punten. Elk punt onthoudt ook welke kant zijn vlak uitkijkt, zodat een muur waar je langs kijkt niet verdwijnt of uitbrandt.
 
 Logo: Jordan Heuten.

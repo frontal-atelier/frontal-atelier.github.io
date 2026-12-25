@@ -35,6 +35,8 @@ export function leesInhoud(wortel) {
   const tips = []
   const gebouw = parse(readFileSync(join(wortel, 'content/gebouw.yml'), 'utf8'))
   const ruimtes = {}
+  gebouw.gevel = { ...leesKop(join(wortel, 'content/gevel.bin')), pad: '/content/gevel.bin' }
+  gebouw.pad = JSON.parse(readFileSync(join(wortel, 'content/looppad.json'), 'utf8'))
   for (const v of gebouw.verdiepingen)
     for (const id of v.ruimtes) {
       const map = join(wortel, 'content/ruimtes', id)
@@ -56,6 +58,8 @@ export function leesInhoud(wortel) {
         fouten.push(`${waar}/profiel.md: link "${label}" moet beginnen met https://, mailto: of tel:`)
         return false
       })
+      const plek = gebouw.plaatsen?.[id]
+      if (!['x', 'y', 'z'].every((a) => plek?.[a]?.length === 2 && plek[a][0] < plek[a][1])) fouten.push(`content/gebouw.yml: onder "plaatsen" ontbreekt de plaats van "${id}" (x, y en z, telkens van klein naar groot)`)
       let scan = null
       const bin = join(map, 'scan.bin')
       if (existsSync(bin)) scan = { ...leesKop(bin), pad: `/${waar}/scan.bin` }

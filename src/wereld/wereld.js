@@ -1,11 +1,15 @@
 // De 3D-wereld: tekenen, kijken, stappen, tikken. Weet niets van de pagina errond;
 // die luistert via `op.kies`, `op.wissel`, `op.werk` en `op.wijs`.
 import * as THREE from 'three'
-import { bouw, maakSchil, maakLogo } from './gebouw.js'
-import { mengPose, poseVan, zetCamera, zacht } from './camera.js'
+import { bouw, maakLogo } from './gebouw.js'
+import { mengHoek, mengPose, poseVan, zetCamera, zacht } from './camera.js'
+import { Pad, opRoute } from './pad.js'
 import { hangOp } from './werken.js'
+import { Licht } from './licht.js'
+import { TIJD } from './punten.js'
 
-const OOG = 1.58
+const OOG = 1.5
+const graad = Math.PI / 180
 const klem = (v, a, b) => Math.max(a, Math.min(b, v))
 const RUSTIG = matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -15,15 +19,16 @@ export class Wereld {
     this.op = op
     this.urls = urls
     const telefoon = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820
-    this.kwaliteit = telefoon ? { buiten: 42000, binnen: 230000, dpr: 2 } : { buiten: 80000, binnen: 600000, dpr: 2 }
-    this.r = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: 'high-performance' })
-    this.r.setClearColor(0, 0)
+    this.kwaliteit = telefoon ? { gevel: 130000, buiten: 24000, binnen: 260000, buur: 60000, dpr: 2, rust: 45 } : { gevel: 600000, buiten: 70000, binnen: 900000, buur: 300000, dpr: 2, rust: 30 }
+    this.felheid = telefoon || innerWidth < 700 ? 0.78 : 1 // op een klein scherm staan de punten dichter op elkaar
+    this.r = new THREE.WebGLRenderer({ canvas, alpha: false, antialias: false, powerPreference: 'high-performance' })
+    this.r.setClearColor(0, 1)
+    this.licht = new Licht(this.r)
     this.scene = new THREE.Scene()
     this.cam = new THREE.PerspectiveCamera()
-    Object.assign(this, bouw(inhoud, urls, this.kwaliteit)) // groep, kamers, lagen, B, H, dak
+    Object.assign(this, bouw(inhoud, urls, this.kwaliteit)) // groep, kamers, gevel, B, H, dak
     this.scene.add(this.groep)
-    this.schil = maakSchil(this)
-    this.groep.add(this.schil.obj)
+    this.pad = new Pad(inhoud.gebouw.pad)
     this.binnen = 0 // 0 = buiten, 1 = binnen
     this.actief = null
     this.wijst = null
@@ -37,7 +42,7 @@ export class Wereld {
     this.perBeeld = [] // easter eggs die elk beeld iets doen
     this.wakker = 0
     this.zuinig = 1
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.11, 0.15, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthTest: false }))
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.11, 0.15, 40), new THREE.MeshBasicMaterial({ color: 0x9fc4ff, transparent: true, depthTest: false }))
     this.ring.rotation.x = -Math.PI / 2
     this.ring.visible = false
     this.ring.renderOrder = 5
@@ -49,30 +54,26 @@ export class Wereld {
   }
 
   async start() {
-    maakLogo(this, this.kwaliteit.buiten > 50000 ? 1 : 0.6).then((l) => {
+    maakLogo(this, this.kwaliteit.buiten > 50000 ? 1 : 0.5).then((l) => {
       this.logo = l
       this.groep.add(l.obj)
       this.maten()
       this.#opbouw(l, 500)
       this.op.logo?.()
     })
-    this.#opbouw(this.schil, 0)
-    let i = 0
-    // van onder naar boven, de ruimte waar je naartoe wil eerst
-    const rij = [...this.lagen].reverse().flatMap((v) => v.kamers)
-    await Promise.all(
-      rij.map((k) => {
-        const wacht = i++ * 90
-        k.wolk.laad(this.kwaliteit.buiten, () => {
-          if (!k.op) {
-            k.op = true
-            this.#opbouw(k.wolk, wacht)
-          }
-          this.wek()
-        })
-        return k.wolk.wacht
+    const komt = (w, n, wacht) => {
+      let op = false
+      w.laad(n, () => {
+        if (!op) this.#opbouw(w, wacht)
+        op = true
+        this.wek()
       })
-    )
+      return w.wacht
+    }
+    const g = komt(this.gevel, this.kwaliteit.gevel, 0)
+    // van onder naar boven
+    const rij = Object.values(this.kamers).sort((a, b) => a.y - b.y)
+    await Promise.all([g, ...rij.map((k, i) => komt(k.wolk, this.kwaliteit.buiten, 300 + i * 90))])
   }
 
   #opbouw(wolk, wacht) {
@@ -101,6 +102,7 @@ export class Wereld {
     const dpr = Math.min(devicePixelRatio || 1, this.kwaliteit.dpr)
     this.r.setPixelRatio(dpr)
     this.r.setSize(W, H, false)
+    this.licht.maat(this.canvas.width, this.canvas.height, dpr)
     const v = this.op.vak(this.actief ? 'binnen' : 'buiten')
     this.doelVak = v
     if (this.vak.b <= 1) this.vak = { ...v }
@@ -116,15 +118,18 @@ export class Wereld {
 
   #buitenPose() {
     const v = this.actief || this.overgang ? this.op.vak('buiten') : this.vak
-    const top = this.logo ? this.logo.hoog + 0.12 : this.B * 0.27
-    const hoog = this.dak + top
-    const h = Math.max((hoog / 2) * 1.05, (((this.B / 2 + 0.3) * 1.04) / v.b) * v.h)
-    return { f: [0, hoog / 2 - 0.05, -2], h, t: Math.tan((6 * Math.PI) / 180), yaw: this.draai.yaw, pitch: this.draai.pitch }
+    const top = this.logo ? this.logo.hoog + 0.6 : this.B * 0.3
+    const pas = ((this.B / 2 + 0.55) / v.b) * v.h // de gevel vult de breedte
+    // op een smal scherm kijk je naar de onderste verdiepingen, daar gebeurt het
+    const smal = v.b / v.h < 0.95 && v.b < 700
+    const heel = Math.max((this.dak + top + 0.8) / 2, pas)
+    const h = smal ? Math.min(heel, Math.max(6.1, pas)) : heel
+    return { f: [0, h - 0.8, -1.5], h, t: Math.tan(7 * graad), yaw: this.draai.yaw, pitch: this.draai.pitch }
   }
   #hoek() {
     // smal scherm: hogere openingshoek, zodat je genoeg van de ruimte ziet
     const a = this.vak.b / this.vak.h
-    return Math.tan((klem(46 - a * 14, 27, 41) * Math.PI) / 180)
+    return Math.tan(klem(47 - a * 11, 30, 42) * graad)
   }
 
   // ---------- binnen en buiten ----------
@@ -134,41 +139,74 @@ export class Wereld {
     const beurt = (this.beurt = (this.beurt || 0) + 1)
     const vorige = this.actief
     const van = (this.pose ??= this.#buitenPose())
-    this.stap = null
+    const vanBinnen = this.binnen
+    this.route = null
     this.ring.visible = false
     this.actief = k
     this.overgang = true
     this.wijs(null)
-    if (k) {
-      k.wolk.laad(this.kwaliteit.binnen, () => this.wek())
-      this.bez = { x: k.mx, y: k.y + OOG, z: this.#voorste(k) - (k.info.schets ? 0 : 0.9), yaw: 0, pitch: k.d < 3.5 ? -0.2 : this.op.vak('binnen').b < 600 ? -0.13 : -0.06 }
-    }
-    this.maten()
     if (vorige && vorige !== k) vorige.werk?.verberg()
-    const snel = RUSTIG.matches
-    const vanBinnen = this.binnen
-    // van kamer naar kamer: even achteruit tot je het gebouw weer ziet
-    const via = k && vorige && vanBinnen > 0.5 ? this.#buitenPose() : null
-    if (via) via.h *= 0.62
-    await this.animeer(snel ? 1 : via ? 2600 : 1900, (t) => {
+    if (k) this.#haal(k)
+    this.maten()
+    const doelB = k && this.#ingang(k)
+    const klaar = () => {
       if (beurt !== this.beurt) return
-      const doel = k ? poseVan(this.bez, this.#hoek(), k.d - 0.8) : this.#buitenPose()
-      if (via) {
-        this.pose = t < 0.5 ? mengPose(van, via, zacht(t * 2)) : mengPose(via, doel, zacht(t * 2 - 1))
-        this.binnen = t < 0.5 ? 1 - zacht(t * 2) * 0.8 : 0.2 + zacht(t * 2 - 1) * 0.8
-        this.toonKamer = t < 0.5 ? vorige : k
-      } else {
-        this.pose = mengPose(van, doel, zacht(t))
-        this.binnen = vanBinnen + ((k ? 1 : 0) - vanBinnen) * zacht(t)
-        this.toonKamer = k || vorige
-      }
+      this.overgang = false
+      this.binnen = k ? 1 : 0
+      if (k) this.#hang(k)
+      this.wek(400)
+    }
+    if (k && vanBinnen > 0.95 && !RUSTIG.matches) {
+      // te voet: door de gangen en over de trap, zoals in het echt
+      const r = this.pad.route(this.bez, doelB)
+      const begin = this.bez.yaw
+      const b = this.bez
+      let yaw = begin
+      let vorig = 0
+      await this.animeer(klem(900 + r.lengte * 230, 1200, 6500), (t) => {
+        if (beurt !== this.beurt) return
+        const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2
+        const s = e * r.lengte
+        const [x, y, z] = opRoute(r, s)
+        const [vx, vy, vz] = opRoute(r, s + 1.3)
+        const plat = Math.hypot(vx - x, vz - z)
+        if (plat > 0.15) yaw = mengHoek(yaw, Math.atan2(x - vx, z - vz), 1 - Math.exp(-(s - vorig) * 1.6))
+        vorig = s
+        const eind = zacht(klem((t - 0.72) / 0.28, 0, 1))
+        Object.assign(b, { x, y, z, yaw: mengHoek(yaw, doelB.yaw, eind), pitch: b.pitch + (klem((vy - y) * 0.35, -0.5, 0.4) * (1 - eind) + doelB.pitch * eind - b.pitch) * 0.12 })
+        this.binnen = 1
+        this.pose = poseVan(b, this.#hoek())
+      }, { sleutel: 'ga' })
+      return klaar()
+    }
+    if (k) this.bez = doelB
+    await this.animeer(RUSTIG.matches ? 1 : 2300, (t) => {
+      if (beurt !== this.beurt) return
+      this.pose = mengPose(van, k ? poseVan(this.bez, this.#hoek()) : this.#buitenPose(), zacht(t))
+      this.binnen = vanBinnen + ((k ? 1 : 0) - vanBinnen) * zacht(t)
     }, { sleutel: 'ga' })
-    if (beurt !== this.beurt) return
-    this.overgang = false
-    this.toonKamer = k
-    this.binnen = k ? 1 : 0
-    if (k) this.#hang(k)
-    this.wek(400)
+    klaar()
+  }
+
+  /** Waar je staat en kijkt als je een ruimte binnenkomt. */
+  #ingang(k) {
+    const [x, z] = k.sta || [k.mx, k.mz]
+    const b = { x, y: k.y + OOG, z, yaw: k.kijk * graad, pitch: k.kantel * graad }
+    this.pad.hou(b)
+    return b
+  }
+
+  /** Haalt de punten van een ruimte op, en daarna wat minder van wat ernaast ligt. */
+  #haal(k) {
+    k.wolk.laad(this.kwaliteit.binnen, () => this.wek())
+    k.wolk.wacht.then(() => {
+      if (this.actief !== k) return
+      for (const b of Object.values(this.kamers)) if (b !== k && this.#buiten(b, this.bez) < 2.5) b.wolk.laad(this.kwaliteit.buur, () => this.wek())
+    })
+  }
+  /** Afstand van een plek tot de doos van een ruimte; 0 = erin. */
+  #buiten(k, b) {
+    return Math.hypot(Math.max(k.x0 - b.x, 0, b.x - k.x1), Math.max(k.y - b.y, 0, b.y - k.y - k.h), Math.max(k.z0 - b.z, 0, b.z - k.z1))
   }
 
   #hang(k) {
@@ -176,12 +214,12 @@ export class Wereld {
     k.werk.toon()
   }
 
-  /** Stap te voet over naar een andere kamer op hetzelfde verdiep. */
+  /** Je loopt zelf een andere ruimte binnen. */
   #wissel(k) {
     const vorige = this.actief
     vorige.werk?.verberg()
-    this.actief = this.toonKamer = k
-    k.wolk.laad(this.kwaliteit.binnen, () => this.wek())
+    this.actief = k
+    this.#haal(k)
     this.#hang(k)
     this.op.wissel(k.id)
   }
@@ -194,31 +232,17 @@ export class Wereld {
   }
 
   // ---------- stappen ----------
-  #kamerOp(x) {
-    const rij = this.actief.verdiep.kamers
-    let beste = rij[0]
-    for (const k of rij) if (Math.abs(x - klem(x, k.x0, k.x1)) < Math.abs(x - klem(x, beste.x0, beste.x1))) beste = k
-    return beste
-  }
-  #houBinnen(b) {
-    const rij = this.actief.verdiep.kamers
-    b.x = klem(b.x, rij[0].x0 + 0.4, rij.at(-1).x1 - 0.4)
-    const k = this.#kamerOp(b.x)
-    b.z = klem(b.z, k.voor - k.d + 0.5, this.#voorste(k))
-    b.y = k.y + OOG
-    return k
-  }
-  /** Hoe ver je naar voor mag staan. In een kleine kamer of op een smal scherm sta je op het balkon. */
-  #voorste(k) {
-    if (k.d < 3.5) return k.voor + 1.15
-    const v = this.op.vak('binnen')
-    return k.voor + (v.b / v.h < 0.9 ? 0.4 : -0.45)
+  /** In welke ruimte sta je? De kleinste doos wint; wat overblijft is de gang. */
+  #kamerOp(b) {
+    let beste = null
+    for (const k of Object.values(this.kamers)) if (this.#buiten(k, b) === 0 && (!beste || k.b * k.d < beste.b * beste.d)) beste = k
+    return beste || this.actief
   }
   loop(vooruit, opzij) {
     const b = this.bez
     b.x += -Math.sin(b.yaw) * vooruit + Math.cos(b.yaw) * opzij
     b.z += -Math.cos(b.yaw) * vooruit - Math.sin(b.yaw) * opzij
-    this.stap = null
+    this.route = null
     this.wek()
   }
 
@@ -235,12 +259,12 @@ export class Wereld {
     let best = null
     let ver = Infinity
     for (const k of Object.values(this.kamers)) {
-      doos.min.set(k.x0, k.y, -k.d)
-      doos.max.set(k.x1, k.y + k.h, 0)
-      if (s.intersectBox(doos, p) && p.distanceTo(s.origin) < ver) {
-        ver = p.distanceTo(s.origin)
-        best = k
-      }
+      doos.min.set(k.x0, k.y, k.z0)
+      doos.max.set(k.x1, k.y + k.h, k.z1)
+      if (!s.intersectBox(doos, p)) continue
+      // de gang loopt door het hele gebouw: enkel als er geen kamer onder ligt
+      const d = p.distanceTo(s.origin) + (k.gang ? 1000 : 0)
+      if (d < ver) [ver, best] = [d, k]
     }
     return best
   }
@@ -266,20 +290,26 @@ export class Wereld {
       const bol = new THREE.Sphere(new THREE.Vector3(this.actief.mx + a, this.actief.y + b, this.actief.mz + c), m)
       if (s.ray.intersectsSphere(bol)) return e.doe(this)
     }
-    // stap naar het punt op de vloer of tegen de muur waar je tikt
-    const k = this.actief
-    const rij = k.verdiep.kamers
-    const d = new THREE.Box3(new THREE.Vector3(rij[0].x0, k.y, -k.d), new THREE.Vector3(rij.at(-1).x1, k.y + k.h, 1.2))
+    // stap naar de plek op het pad die het dichtst bij je tik ligt
     const { origin: o, direction: q } = s.ray
-    let t = Infinity
-    for (const as of ['x', 'y', 'z']) if (Math.abs(q[as]) > 1e-5) t = Math.min(t, ((q[as] > 0 ? d.max[as] : d.min[as]) - o[as]) / q[as])
-    const vloer = q.y < 0 && Math.abs(o.y + q.y * t - k.y) < 0.01
-    const plat = Math.hypot(q.x, q.z) || 1
-    const af = Math.max(0, t * plat - (vloer ? 0 : 0.9))
-    const doel = { x: o.x + (q.x / plat) * af, z: o.z + (q.z / plat) * af }
-    this.#houBinnen(doel)
-    this.stap = doel
-    this.ring.position.set(doel.x, k.y + 0.02, doel.z)
+    const { d } = this.pad.afstanden(this.pad.dichtst(this.bez))
+    let beste = -1
+    let score = 0.42
+    this.pad.p.forEach((n, i) => {
+      for (const laag of [OOG - 0.1, 0.2]) {
+        const w = [n[0] - o.x, n[1] - laag - o.y, n[2] - o.z]
+        const t = w[0] * q.x + w[1] * q.y + w[2] * q.z
+        if (t < 0.6 || t > 9) continue
+        const naast = Math.hypot(w[0] - q.x * t, w[1] - q.y * t, w[2] - q.z * t) / t
+        const c = naast + Math.max(0, d[i] - t) * 0.06 - Math.min(t, 3) * 0.02
+        if (c < score) [score, beste] = [c, i]
+      }
+    })
+    if (beste < 0) return
+    const [px, py, pz] = this.pad.p[beste]
+    this.route = this.pad.route(this.bez, { x: px, y: py, z: pz })
+    this.route.s = 0
+    this.ring.position.set(px, py - OOG + 0.03, pz)
     this.ring.visible = true
     this.op.gestapt?.()
     this.wek(400)
@@ -397,16 +427,23 @@ export class Wereld {
       } else if (d.los) this.wek()
       if (!this.overgang) this.pose = this.#buitenPose()
     }
-    // kleuren gaan aan in de ruimte die je aanwijst of binnenstapt
+    // de ruimte die je aanwijst of binnenstapt licht op
     for (const k of Object.values(this.kamers)) {
-      const doel = this.wijst === k.id || k === this.toonKamer ? 1 : 0
+      const doel = this.wijst === k.id || k === this.actief ? 1 : 0
       const u = k.wolk.u.uKleur
       if (Math.abs(u.value - doel) > 0.002) {
         u.value += (doel - u.value) * (1 - Math.exp(-dt * (doel ? 6 : 4)))
         this.wek()
       } else u.value = doel
     }
-    if (nu > this.wakker && !this.actief?.werk?.beweegt) return
+    const dof = this.wijst && !this.actief ? 1 : 0
+    this.dof = (this.dof || 0) + (dof - (this.dof || 0)) * (1 - Math.exp(-dt * 6))
+    if (Math.abs(dof - this.dof) > 0.004) this.wek()
+    // het stof zweeft altijd een beetje: in rust volstaan twintig à dertig beelden per seconde
+    const rust = nu > this.wakker && !this.actief?.werk?.beweegt
+    if (rust && (RUSTIG.matches || nu - (this.getekend || 0) < this.kwaliteit.rust)) return
+    if (!RUSTIG.matches) TIJD.value = nu / 1000
+    this.getekend = nu
     this.#teken(nu, dt)
   }
 
@@ -421,26 +458,22 @@ export class Wereld {
       this.wek()
     }
     if (v || o) this.loop(v * dt * 2.3, o * dt * 2.3)
-    if (this.stap) {
-      const dx = this.stap.x - b.x
-      const dz = this.stap.z - b.z
-      const ver = Math.hypot(dx, dz)
-      if (ver < 0.04) this.stap = null
-      else {
-        const s = Math.min(ver, Math.min(2.6, 0.5 + ver * 2.4) * dt) / ver
-        b.x += dx * s
-        b.z += dz * s
-      }
+    if (this.route) {
+      const r = this.route
+      r.s += Math.min(2.4, 0.6 + (r.lengte - r.s) * 2.2) * dt
+      const [x, y, z] = opRoute(r, r.s)
+      Object.assign(b, { x, y, z })
+      if (r.s >= r.lengte - 0.03) this.route = null
       this.wek()
-    }
+    } else this.pad.hou(b)
     if (this.ring.visible) {
-      this.ring.material.opacity += ((this.stap ? 0.9 : 0) - this.ring.material.opacity) * (1 - Math.exp(-dt * 8))
-      if (!this.stap && this.ring.material.opacity < 0.03) this.ring.visible = false
+      this.ring.material.opacity += ((this.route ? 0.9 : 0) - this.ring.material.opacity) * (1 - Math.exp(-dt * 8))
+      if (!this.route && this.ring.material.opacity < 0.03) this.ring.visible = false
       this.wek()
     }
-    const k = this.#houBinnen(b)
+    const k = this.#kamerOp(b)
     if (k !== this.actief) this.#wissel(k)
-    this.pose = poseVan(b, this.#hoek(), k.d - 0.8)
+    this.pose = poseVan(b, this.#hoek())
   }
 
   #teken(nu, dt) {
@@ -449,43 +482,44 @@ export class Wereld {
     const schaal = this.cam.projectionMatrix.elements[5] * this.Hs * 0.5 * dpr
     const b = this.binnen
     const plat = this.plat || 0
+    const px = [Math.max(1.4, 1.02 * dpr), 2.1 * dpr]
     for (const k of Object.values(this.kamers)) {
       const { u } = k.wolk
-      const hier = k === this.toonKamer
-      // de buurkamer schemert door de muur als je er dichtbij komt
-      let deel = hier ? 1 : 1 - b
-      if (!hier && this.actief && !this.overgang && k.verdiep === this.actief.verdiep) deel = klem(1.5 - Math.max(k.x0 - this.bez.x, this.bez.x - k.x1), 0, 1)
+      const hier = k === this.actief
+      // binnen zie je ook wat vlakbij ligt, door de deuropeningen
+      const deel = hier ? 1 : Math.max(1 - b, klem(1.6 - this.#buiten(k, this.bez) / 1.6, 0, 1))
       u.uDeel.value = deel
       k.wolk.obj.visible = deel > 0.01
-      k.wolk.teken(Math.round((hier || deel < 1 || b > 0.5 ? this.kwaliteit.binnen : this.kwaliteit.buiten) * this.zuinig))
-      const [B, H, D] = k.info.scan.maat
+      k.wolk.teken(Math.round((b > 0.4 ? this.kwaliteit.binnen : this.kwaliteit.buiten) * this.zuinig))
+      const { stap, punten, maat: [B, H, D] } = k.info.scan
       const n = k.wolk.getekend
-      const buiten = Math.sqrt((B * H * 1.5) / Math.min(n, this.kwaliteit.buiten))
-      const binnen = Math.sqrt((2 * (B * H + B * D + H * D) * 1.25) / n) * (k.info.schets ? 1.05 : 1.0)
-      const m = hier ? b : 0
-      u.uGrootte.value = buiten + (binnen - buiten) * m
+      u.uStap.value = stap ? stap * Math.sqrt(Math.max(1, punten / n)) : Math.sqrt((2 * (B * H + B * D + H * D) * 1.25) / n)
       u.uSchaal.value = schaal
-      u.uMinPx.value = 1.25 * dpr
-      u.uMaxPx.value = 20 * dpr
-      // de straatgevel verschijnt pas als je er voorbij bent
-      const open = hier && b > 0.9 && this.bez.z < k.voor - 0.3 ? 1 : 0
-      k.open = (k.open || 0) + (open - (k.open || 0)) * (1 - Math.exp(-dt * 5))
-      if (Math.abs(open - k.open) > 0.01) this.wek()
-      u.uSnij.value = k.snij + k.open * (k.d / 2 - k.snij + 0.4)
+      u.uMinPx.value = px[0]
+      u.uMaxPx.value = px[1]
+      u.uMist.value = 0.05 * b
       u.uPlat.value = plat
+      // buiten schemeren de ruimtes door de gevel, de aangewezen ruimte het sterkst
+      u.uHelder.value = b * this.felheid + (1 - b) * (0.06 + 0.26 * u.uKleur.value - 0.045 * this.dof)
+      // binnen dekken meubels de muur erachter af, buiten kijk je overal doorheen
+      k.wolk.dicht.visible = b > 0.6
     }
-    for (const w of [this.schil, this.logo]) {
+    for (const w of [this.gevel, this.logo]) {
       if (!w) continue
+      const s = w.kop.stap || 0.045
       w.u.uSchaal.value = schaal
-      w.u.uGrootte.value = w === this.logo ? 0.055 : 0.035
-      w.u.uMinPx.value = 1.3 * dpr
+      w.u.uStap.value = s * Math.sqrt(Math.max(1, w.kop.punten / w.getekend))
+      w.u.uMinPx.value = px[0]
+      w.u.uMaxPx.value = px[1]
       w.u.uPlat.value = plat
-      w.u.uDeel.value = klem(1 - b * 2.2, 0, 1)
-      w.obj.visible = b < 0.45
+      w.u.uHelder.value = w === this.gevel ? 0.2 - 0.11 * this.dof : 0.3 - 0.1 * this.dof
+      w.u.uDeel.value = klem(1.15 - b * 1.6, 0, 1)
+      w.obj.visible = b < 0.72
     }
     document.documentElement.style.setProperty('--binnen', klem(b * 1.6 - 0.25, 0, 1).toFixed(3))
     for (const doe of this.perBeeld) doe(nu)
-    this.r.render(this.scene, this.cam)
+    this.licht.u.uGloed.value = 0.6 + 0.3 * b
+    this.licht.teken(this.scene, this.cam, nu / 1000)
     // trage toestellen tekenen wat minder punten
     this.gem = (this.gem ?? 0.016) * 0.95 + dt * 0.05
     if (this.gem > 0.045 && this.zuinig > 0.4) {

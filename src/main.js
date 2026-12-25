@@ -4,7 +4,7 @@ import { maakPaneel } from './ui/paneel.js'
 import { maakKijker } from './ui/kijker.js'
 
 // alle bestanden uit content/ krijgen hier hun uiteindelijke webadres
-const urls = import.meta.glob('/content/ruimtes/**/*.{bin,jpg,jpeg,png,webp,avif,gif,mp4,webm,mp3,m4a,ogg,JPG,JPEG,PNG,MP4,MP3}', { eager: true, query: '?url', import: 'default' })
+const urls = import.meta.glob(['/content/gevel.bin', '/content/ruimtes/**/*.{bin,jpg,jpeg,png,webp,avif,gif,mp4,webm,mp3,m4a,ogg,JPG,JPEG,PNG,MP4,MP3}'], { eager: true, query: '?url', import: 'default' })
 // elk bestand in eieren/ is een easter egg
 const eieren = import.meta.glob('/eieren/*.js', { eager: true, import: 'default' })
 
@@ -27,7 +27,7 @@ $('#plan').innerHTML = inhoud.gebouw.verdiepingen
 function vak(stand) {
   const W = innerWidth
   const H = innerHeight
-  if (stand === 'binnen') return paneel.smal ? { x: 0, y: 0, b: W, h: H - 104 } : { x: 0, y: 0, b: W - $('#paneel').offsetWidth, h: H }
+  if (stand === 'binnen') return paneel.smal ? { x: 0, y: 0, b: W, h: H - 92 } : { x: 0, y: 0, b: W - $('#paneel').offsetWidth, h: H }
   const r = voor.getBoundingClientRect()
   if (paneel.smal) return { x: 6, y: 14, b: W - 12, h: Math.max(160, r.top - 26) }
   const l = r.right + 12

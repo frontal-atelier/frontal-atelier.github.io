@@ -1,4 +1,4 @@
-// Het blauwe paneel naast (of op telefoon: onder) de ruimte.
+// Het paneel naast (of op telefoon: onder) de ruimte.
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const datum = (d) => (/^\d{4}-\d{2}-\d{2}/.test(d) ? new Date(`${d.slice(0, 10)}T12:00`).toLocaleDateString('nl-BE', { day: 'numeric', month: 'long', year: 'numeric' }) : d)
 

@@ -1,7 +1,8 @@
 ---
 naam: Inkom
 wat: Adres en contact
-schets: ja
+scan:
+  licht: 1.4
 links:
   Toon op kaart: https://www.openstreetmap.org/search?query=Anspachlaan%2077%2C%201000%20Brussel
 ---

@@ -2,6 +2,23 @@
 // stuk muur; met `plek: [x, hoogte, z, draai]` in het .md-bestand hang je het exact.
 import * as THREE from 'three'
 
+// Beeld dat na de belichting in licht.js weer zijn eigen kleuren heeft.
+const doekStof = () =>
+  new THREE.ShaderMaterial({
+    uniforms: { map: { value: null }, uKleur: { value: new THREE.Vector3(0.03, 0.05, 0.12) }, uAan: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D map; uniform vec3 uKleur; uniform float uAan; varying vec2 vUv;
+      void main() {
+        vec3 k = mix(uKleur, texture2D(map, vUv).rgb, uAan);
+        gl_FragColor = vec4(-log(1.0 - pow(k * 0.94, vec3(1.3))) / 1.6, 1.0);
+      }`,
+    side: THREE.DoubleSide,
+  })
+const toonOp = (doek, t) => {
+  doek.material.uniforms.map.value = t
+  doek.material.uniforms.uAan.value = 1
+}
+
 export function hangOp(k, wereld) {
   const groep = new THREE.Group()
   groep.position.set(k.mx, k.y, k.mz)
@@ -42,7 +59,7 @@ export function hangOp(k, wereld) {
       const v = voorruimte(plekken[i])
       p = [x + (g > 0 ? v : g < 0 ? -v : 0), y, g ? z : z + v, g]
     }
-    const doek = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x264eff, side: THREE.DoubleSide }))
+    const doek = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), doekStof())
     doek.position.set(p[0], p[1], p[2])
     doek.rotation.y = ((p[3] || 0) * Math.PI) / 180
     doek.scale.set(maxB * 0.8, maxH * 0.6, 1)
@@ -63,10 +80,7 @@ export function hangOp(k, wereld) {
       const url = wereld.urls[s.w.pad]
       if (s.w.soort === 'beeld') {
         new THREE.TextureLoader().load(url, (t) => {
-          t.colorSpace = THREE.SRGBColorSpace
-          s.doek.material.map = t
-          s.doek.material.color.set(0xffffff)
-          s.doek.material.needsUpdate = true
+          toonOp(s.doek, t)
           maat(s.doek, t.image.width, t.image.height)
           wereld.wek()
         })
@@ -75,10 +89,7 @@ export function hangOp(k, wereld) {
         Object.assign(v, { src: url, muted: true, loop: true, playsInline: true, preload: 'metadata' })
         v.addEventListener('loadeddata', () => {
           const t = new THREE.VideoTexture(v)
-          t.colorSpace = THREE.SRGBColorSpace
-          s.doek.material.map = t
-          s.doek.material.color.set(0xffffff)
-          s.doek.material.needsUpdate = true
+          toonOp(s.doek, t)
           maat(s.doek, v.videoWidth, v.videoHeight)
           wereld.wek()
         })

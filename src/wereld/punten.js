@@ -2,10 +2,15 @@
 import * as THREE from 'three'
 
 const KOP = 64
+/** Eén klok voor al het zwevende stof. */
+export const TIJD = { value: 0 }
+
+// Twee keer dezelfde punten: eerst onzichtbaar en dik, zodat meubels de muur erachter
+// afdekken (DICHT), dan als fijne lichtpuntjes die bij elkaar optellen.
 const vertex = /* glsl */ `
-uniform vec3 uMin, uMax, uMaat;
+uniform vec3 uMin, uMax, uMaat, uGlans;
 uniform mat4 uScan;
-uniform float uSnij, uGrootte, uSchaal, uMinPx, uMaxPx, uBouw, uPlat, uDeel, uLicht, uKleur, uDuo, uRand;
+uniform float uStap, uGrof, uSchaal, uMinPx, uMaxPx, uBouw, uPlat, uDeel, uLicht, uKleur, uDuo, uHelder, uTijd, uStof, uMist, uVlak, uKant;
 uniform vec4 uWervel; // plek + voortgang
 attribute vec4 punt; // x, y, z en kleur (RGB565)
 varying vec3 vKleur;
@@ -16,13 +21,23 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.545
 void main() {
   vec3 p = (uScan * vec4(mix(uMin, uMax, punt.xyz / 65535.0), 1.0)).xyz;
   float h = hash(punt.xy + 0.5);
+  float h2 = hash(punt.zx + 3.7);
   float weg = step(uDeel, h);
-  if (uRand > 0.0) weg += step(uMaat.x * 0.5 + uRand, abs(p.x)) + step(uMaat.z * 0.5 + uRand, -p.z) + step(uSnij, p.z);
 
-  // opbouw: van onder naar boven vallen de punten op hun plaats
+  // stof: een paar punten zijn losgekomen en zweven
+  float los = step(h2, uStof);
+  if (los > 0.5) {
+    float a = h * 6.2831853;
+    float b = hash(punt.yz + 9.1);
+    float ver = 0.03 + 0.55 * b * b * b;
+    p += vec3(cos(a), 0.7 * sin(a * 3.0), sin(a)) * ver;
+    p += 0.05 * vec3(sin(uTijd * 0.31 + a * 5.0), sin(uTijd * 0.23 + a * 9.0), cos(uTijd * 0.27 + a * 7.0));
+  }
+
+  // opbouw: de punten waaien van onder naar boven op hun plaats
   float s = clamp(uBouw * 1.7 - 0.4 * p.y / uMaat.y - 0.3 * h, 0.0, 1.0);
   s = 1.0 - pow(1.0 - s, 3.0);
-  p.y += (1.0 - s) * (0.6 + 2.6 * h);
+  p += (1.0 - s) * vec3(1.6 * (h2 - 0.5), 0.3 + 1.4 * h, 1.4 * (fract(h * 7.0) - 0.3));
 
   // doorspoelen: alles draait naar één punt en komt terug
   if (uWervel.w > 0.0) {
@@ -35,37 +50,60 @@ void main() {
     d.y = d.y * (1.0 - t) - t * t * 0.5;
     p = uWervel.xyz + d;
   }
-  p.z = mix(p.z, 0.0, uPlat);
-
-  float k = punt.w;
-  vec3 kleur = vec3(floor(k / 2048.0) / 31.0, floor(mod(k, 2048.0) / 32.0) / 63.0, mod(k, 32.0) / 31.0);
-
-  // buiten: Frontal-blauw met donkere inkt. Binnen: de echte kleuren van de scan.
-  float l = pow(dot(kleur, vec3(0.299, 0.587, 0.114)) * uLicht, 0.8);
-  vec3 inkt = vec3(0.012, 0.024, 0.16);
-  vec3 blauw = vec3(0.149, 0.306, 1.0);
-  vec3 duo = l < 0.55 ? mix(inkt, blauw, pow(l / 0.55, 1.25)) : mix(blauw, vec3(0.62, 0.71, 1.0), min(1.0, (l - 0.55) / 0.4));
-  vec3 echt = 1.0 - pow(1.0 - min(kleur, 0.999), vec3(uLicht));
-  vKleur = mix(kleur, mix(duo, echt, uKleur), uDuo);
+  p.z = mix(p.z, uVlak, uPlat);
 
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
-  float ver = -mv.z;
-  weg += step(ver, 0.3 + 0.9 * h * h); // vlak voor de camera lost alles op, zo stap je door muren
-  vPx = clamp(uGrootte * s * uSchaal / max(ver, 0.01), uMinPx, uMaxPx);
+  float ver = max(-mv.z, 0.01);
+  weg += step(ver, 0.25 + 0.5 * h * h); // vlak voor de camera lost alles op
+  float cel = uStap * uSchaal / ver; // afstand tussen twee punten, in pixels
+  // hoe schuin je op het vlak kijkt: 1 = er recht op, 0 = er langs
+  float kant = uKant * mod(punt.w, 4.0);
+  vec3 as = vec3(step(abs(kant - 1.0), 0.1), step(abs(kant - 2.0), 0.1), step(abs(kant - 3.0), 0.1));
+  float recht = kant > 0.5 ? abs(dot(normalize((modelViewMatrix * uScan * vec4(as, 0.0)).xyz), normalize(mv.xyz))) : 0.6;
+
+#ifdef DICHT
+  gl_PointSize = clamp(uGrof * uSchaal / ver * 1.25, 1.0, 60.0);
+  // enkel de diepte schuift op, niet de plek op het scherm; langs een muur wat meer
+  float speling = 0.012 + 0.006 * ver + 0.7 * uGrof * (0.7 + sqrt(1.0 - recht * recht) / max(recht, 0.05));
+  weg += los + step(s, 0.98);
+  gl_Position = projectionMatrix * mv;
+  vec4 achter = projectionMatrix * vec4(mv.xy, mv.z - speling, 1.0);
+  gl_Position.z = achter.z / achter.w * gl_Position.w;
+  if (weg > 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+#else
+  float k = punt.w;
+  vec3 kleur = vec3(floor(k / 2048.0) / 31.0, floor(mod(k, 2048.0) / 32.0) / 63.0, uKant > 0.5 ? floor(mod(k, 32.0) / 4.0) / 7.0 : mod(k, 32.0) / 31.0);
+  float l = min(1.0, dot(kleur, vec3(0.299, 0.587, 0.114)) * uLicht);
+
+  // koel licht, met hier en daar een zweem paars en zeegroen
+  float zweem = sin(p.x * 0.9 + p.y * 1.3) * sin(p.z * 0.8 - p.y * 0.5 + 1.0);
+  vec3 koud = mix(vec3(0.20, 0.32, 0.72), vec3(0.62, 0.80, 1.0), smoothstep(0.02, 0.75, l));
+  koud *= mix(vec3(1.0), zweem > 0.0 ? vec3(0.80, 1.06, 1.0) : vec3(1.14, 0.92, 1.05), abs(zweem) * 0.7);
+  vec3 echt = kleur * uLicht * vec3(0.86, 0.95, 1.12);
+  vec3 c = mix(koud * (0.085 + 1.05 * pow(l, 0.85)), echt, uKleur * 0.3) * uGlans;
+  c = mix(kleur, c, uDuo);
+
+  vPx = clamp(cel * 0.62, uMinPx, uMaxPx);
+  float kracht = min(1.0, cel * cel / (vPx * vPx) * 0.46 * pow(max(recht, 0.06), 0.5)); // randen iets feller
+  kracht *= exp(-ver * uMist) * uHelder * smoothstep(0.0, 0.5, s) * (1.0 + los * 0.8);
+  vKleur = c * kracht;
   gl_PointSize = vPx;
   gl_Position = weg > 0.0 || s < 0.02 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv;
+#endif
 }`
 const fragment = /* glsl */ `
 varying vec3 vKleur;
 varying float vPx;
 void main() {
-  if (vPx > 2.5 && length(gl_PointCoord - 0.5) > 0.5) discard;
+#ifndef DICHT
+  if (vPx > 3.5 && length(gl_PointCoord - 0.5) > 0.5) discard;
+#endif
   gl_FragColor = vec4(vKleur, 1.0);
 }`
 
 export class Wolk {
   /** kop = { punten, min, max, maat }; url mag leeg zijn als je zelf data geeft. */
-  constructor(kop, { url = null, max = kop.punten, data = null, duo = 1, rand = 0 } = {}) {
+  constructor(kop, { url = null, max = kop.punten, data = null, duo = 1, stof = 0.03 } = {}) {
     this.kop = kop
     this.url = url
     this.max = Math.min(max, kop.punten)
@@ -78,11 +116,23 @@ export class Wolk {
     geo.setDrawRange(0, this.geladen)
     this.u = {
       uMin: { value: new THREE.Vector3(...kop.min) }, uMax: { value: new THREE.Vector3(...kop.max) }, uMaat: { value: new THREE.Vector3(...kop.maat) },
-      uScan: { value: new THREE.Matrix4() }, uSnij: { value: 99 }, uGrootte: { value: 0.02 }, uSchaal: { value: 1000 },
-      uMinPx: { value: 1.4 }, uMaxPx: { value: 26 }, uBouw: { value: 0 }, uPlat: { value: 0 }, uDeel: { value: 1 }, uLicht: { value: 1 },
-      uKleur: { value: 0 }, uDuo: { value: duo }, uRand: { value: rand }, uWervel: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uScan: { value: new THREE.Matrix4() }, uStap: { value: 0.02 }, uGrof: { value: (kop.stap || 0.03) * 2 }, uKant: { value: kop.kant ? 1 : 0 }, uSchaal: { value: 1000 },
+      uMinPx: { value: 1.4 }, uMaxPx: { value: 4 }, uBouw: { value: 0 }, uPlat: { value: 0 }, uDeel: { value: 1 }, uLicht: { value: 1 }, uHelder: { value: 1 },
+      uKleur: { value: 0 }, uDuo: { value: duo }, uVlak: { value: 0 }, uWervel: { value: new THREE.Vector4(0, 0, 0, 0) }, uTijd: TIJD, uStof: { value: stof }, uMist: { value: 0 },
+      uGlans: { value: new THREE.Vector3(1, 1, 1) },
     }
-    this.obj = new THREE.Points(geo, new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vertex, fragmentShader: fragment }))
+    const deel = { uniforms: this.u, vertexShader: vertex, fragmentShader: fragment }
+    this.obj = new THREE.Points(geo, new THREE.ShaderMaterial({ ...deel, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }))
+    this.obj.renderOrder = 2
+    // het grove raster (een kwart van de punten, vooraan in het bestand) volstaat om af te dekken
+    const grof = new THREE.BufferGeometry()
+    grof.setAttribute('punt', this.attr)
+    grof.setDrawRange(0, 0)
+    this.dicht = new THREE.Points(grof, new THREE.ShaderMaterial({ ...deel, defines: { DICHT: 1 }, colorWrite: false }))
+    this.dicht.frustumCulled = false
+    this.dicht.renderOrder = 1
+    this.dicht.visible = false
+    this.obj.add(this.dicht)
     this.obj.frustumCulled = false
   }
 
@@ -148,6 +198,7 @@ export class Wolk {
   teken(n = this.toon) {
     this.toon = n
     this.obj.geometry.setDrawRange(0, Math.min(n, this.geladen))
+    this.dicht.geometry.setDrawRange(0, Math.min(this.geladen, Math.ceil(this.kop.punten * (this.kop.stap ? 0.26 : 1))))
   }
 
   get getekend() {
@@ -172,5 +223,5 @@ export function wolkVan(punten, opties = {}) {
     data[i * 4 + 3] = (Math.round(r * 31) << 11) | (Math.round(g * 63) << 5) | Math.round(b * 31)
   }
   const maat = [max[0] - min[0], Math.max(0.1, max[1]), max[2] - min[2]]
-  return new Wolk({ punten: n, min, max, maat }, { data, duo: 0, ...opties })
+  return new Wolk({ punten: n, min, max, maat }, { data, duo: 0, stof: 0, ...opties })
 }
