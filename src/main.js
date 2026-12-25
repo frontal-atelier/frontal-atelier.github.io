@@ -55,13 +55,6 @@ function gestapt() {
 }
 
 // ---------- routes: #/paulo ----------
-// was deze tab al op de site, dan is dit een herlading (een iPad doet dat soms zelf)
-const OPEN = 'frontal-open'
-let herladen = false
-try {
-  herladen = Boolean(sessionStorage.getItem(OPEN))
-  sessionStorage.setItem(OPEN, '1')
-} catch { /* privévenster */ }
 let nu = null
 function route() {
   let id = decodeURIComponent(location.hash.replace(/^#\/?/, ''))
@@ -83,8 +76,7 @@ function route() {
     hint.hidden = true
     if (was) document.querySelector(`[data-ruimte="${was}"]`)?.focus({ preventScroll: true })
   }
-  if (wereld && wereld.plek !== id) wereld.ga(id, { meteen: herladen })
-  herladen = false
+  if (wereld && wereld.plek !== id) wereld.ga(id)
 }
 addEventListener('hashchange', route)
 const naarBuiten = () => (location.hash = '#/')
