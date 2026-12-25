@@ -103,6 +103,8 @@ export function leesInhoud(wortel) {
       werk.sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || a.sleutel.localeCompare(b.sleutel, 'nl', { numeric: true }))
       ruimtes[id] = { id, naam: String(kop.naam || id), wat: kop.wat || '', tekst: html(tekst), links, schets: Boolean(kop.schets === 'ja' || kop.schets === true), stel: kop.scan || {}, plekken: kop.plekken || {}, scan, werk, verdiep: v.naam }
     }
+  gebouw.gangen ??= []
+  for (const g of gebouw.gangen) if (!(g.id && !ruimtes[g.id] && g.naam && g.vanaf > 0 && g.vloer >= 0 && g.sta?.length === 2 && (g.ruimtes || []).every((id) => ruimtes[id]))) fouten.push(`content/gebouw.yml: onder "gangen" klopt "${g.id || g.naam || '?'}" niet (id, naam, vanaf, vloer, sta en bestaande ruimtes)`)
   const { deur } = gebouw
   if (deur && !(ruimtes[deur.ruimte] && deur.x?.length === 2 && deur.x[0] < deur.x[1] && deur.hoog > 0 && deur.na >= 0)) fouten.push('content/gebouw.yml: "deur" heeft een bestaande ruimte nodig, x van klein naar groot, en getallen bij hoog en na')
   return { gebouw, ruimtes, fouten, tips }

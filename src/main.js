@@ -15,8 +15,12 @@ const buiten = $('#buiten')
 const hint = $('#hint')
 let wereld = null
 
+// overal waar je kan staan: de ruimtes, en in de gangen de verdiepen
+const plekken = { ...inhoud.ruimtes }
+for (const g of inhoud.gebouw.gangen) plekken[g.id] = { id: g.id, naam: g.naam, wat: g.ruimtes.map((id) => inhoud.ruimtes[id].naam).join(', '), tekst: '', links: [], werk: [], gang: true, ruimtes: g.ruimtes }
+
 const kijker = maakKijker($('#kijker'), urls)
-const paneel = maakPaneel($('#paneel'), { inhoud, urls, open: kijker, opVouw: () => wereld?.maten() })
+const paneel = maakPaneel($('#paneel'), { inhoud, plekken, urls, open: kijker, opVouw: () => wereld?.maten() })
 
 // ---------- plattegrondje op de knop naar buiten ----------
 $('#plan').innerHTML = inhoud.gebouw.verdiepingen
@@ -54,15 +58,15 @@ function gestapt() {
 let nu = null
 function route() {
   let id = decodeURIComponent(location.hash.replace(/^#\/?/, ''))
-  if (!inhoud.ruimtes[id]) id = null
+  if (!plekken[id]) id = null
   if (id === nu) return
   const was = nu
   nu = id
   document.body.dataset.stand = id ? 'binnen' : 'buiten'
   voor.inert = Boolean(id)
   buiten.hidden = !id
-  document.title = id ? `${inhoud.ruimtes[id].naam}, ${naam}` : naam
-  for (const u of document.querySelectorAll('#plan u')) u.classList.toggle('hier', u.dataset.id === id)
+  document.title = id ? `${plekken[id].naam}, ${naam}` : naam
+  for (const u of document.querySelectorAll('#plan u')) u.classList.toggle('hier', u.dataset.id === id || Boolean(plekken[id]?.ruimtes?.includes(u.dataset.id)))
   if (id) {
     if (was) paneel.wissel(id)
     else paneel.toon(id)
@@ -72,7 +76,7 @@ function route() {
     hint.hidden = true
     if (was) document.querySelector(`[data-ruimte="${was}"]`)?.focus({ preventScroll: true })
   }
-  if (wereld && wereld.actief?.id !== id) wereld.ga(id)
+  if (wereld && wereld.plek !== id) wereld.ga(id)
 }
 addEventListener('hashchange', route)
 const naarBuiten = () => (location.hash = '#/')

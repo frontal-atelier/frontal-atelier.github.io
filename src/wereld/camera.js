@@ -18,6 +18,9 @@ export function mengPose(a, b, t) {
   }
 }
 
+/** Zoals zacht, maar gelijkmatiger: vertrekt meteen en maakt onderweg geen sprint. */
+export const glij = (t) => 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, t)))
+
 /** Bezoeker (plek + kijkrichting) naar camerabeschrijving. */
 export function poseVan(b, t, ver = 4) {
   const c = Math.cos(b.pitch)

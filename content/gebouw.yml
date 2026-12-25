@@ -16,7 +16,15 @@ verdiepingen:
 
 # De straatdeur in de gevel (x en hoogte in meter). Wie erop tikt, begint in de ruimte
 # die erbij staat. Na zoveel seconden op de site licht ze zacht geel op.
-deur: { ruimte: inkom, x: [2.1, 3.03], hoog: 2.38, na: 15 }
+deur: { ruimte: inkom, x: [2.1, 3.03], hoog: 2.38, na: 10 }
+
+# De gangen en de trappen horen bij geen enkele ruimte: daar staat het verdiep in beeld.
+# "vanaf" is de hoogte van je ogen, in meter. Onder het eerste getal ben je nog in de
+# inkom, op de blauwe trap. "sta", "vloer" en "kijk" zeggen waar je aankomt.
+gangen:
+  - { id: verdiep-1, naam: 1ste verdiep, ruimtes: [paulo, michiel], vanaf: 4.7, vloer: 3.45, sta: [2.4, -10.2], kijk: 0 }
+  - { id: tussenverdiep, naam: Tussenverdiep, ruimtes: [toilet], vanaf: 7.3, vloer: 5.86, sta: [1.4, -19.5], kijk: 180 }
+  - { id: verdiep-2, naam: 2de verdiep, ruimtes: [victor, laurens, stab-peet], vanaf: 8.5, vloer: 7.1, sta: [2.2, -13.4], kijk: 0 }
 
 # Waar elke ruimte staat, in meter. Vanaf de straat gezien: x = van links naar
 # rechts (0 is het midden van de gevel), y = hoogte boven de stoep, z = diepte
@@ -24,11 +32,12 @@ deur: { ruimte: inkom, x: [2.1, 3.03], hoog: 2.38, na: 15 }
 # van het hele gebouw; pas ze enkel aan als je een nieuwe scan plaatst.
 #   sta: waar je binnenkomt [x, z]    kijk: waar je naar kijkt, in graden (0 = weg van de straat)
 #   ver: 4     je ziet de ruimte al zoveel meter vroeger liggen, bijvoorbeeld achter een gangetje
+#   niet: ...  dit stuk van de doos is geen ruimte maar gang
 #   gang: ja   deze ruimte verbindt de andere; je staat er als je nergens anders bent
 plaatsen:
   inkom: { x: [-0.95, 3.4], y: [0, 11.2], z: [-20.85, 0.05], sta: [2.6, -0.6], kijk: 0, kantel: 8, gang: ja }
-  paulo: { x: [-3.3, 2.65], y: [3.5, 6.85], z: [-12.15, -0.05], sta: [-1.2, -7.9], kijk: 0 }
-  michiel: { x: [-3.3, 2.35], y: [3.45, 5.95], z: [-22.4, -19.2], sta: [0.5, -20.8], kijk: 88, kantel: -5, ver: 4 }
+  paulo: { x: [-3.3, 2.65], y: [3.5, 6.85], z: [-12.15, -0.05], sta: [-1.2, -7.9], kijk: 0, niet: { x: [1.95, 2.65], z: [-12.15, -3.7] } }
+  michiel: { x: [-3.3, 2.35], y: [3.45, 5.95], z: [-22.4, -19.2], sta: [0.5, -20.8], kijk: 88, kantel: -5, ver: 8 }
   laurens: { x: [0.8, 3.1], y: [7.3, 10.6], z: [-3.8, 0.15], sta: [2.5, -3.5], kijk: 158, kantel: -10 }
   victor: { x: [-2.9, 1.03], y: [7.4, 10.9], z: [-5.45, -0.25], sta: [-0.4, -4.6], kijk: 160 }
   stab-peet: { x: [-2.45, 1.7], y: [7.45, 10.5], z: [-12.5, -8.3], sta: [0, -8.6], kijk: 0 }

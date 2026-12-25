@@ -2,7 +2,7 @@
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const datum = (d) => (/^\d{4}-\d{2}-\d{2}/.test(d) ? new Date(`${d.slice(0, 10)}T12:00`).toLocaleDateString('nl-BE', { day: 'numeric', month: 'long', year: 'numeric' }) : d)
 
-export function maakPaneel(el, { inhoud, urls, open, opVouw }) {
+export function maakPaneel(el, { inhoud, plekken, urls, open, opVouw }) {
   let nu = null
   const smal = matchMedia('(max-width: 760px), (max-aspect-ratio: 9/10)')
   // zonder 3D valt er niets achter het paneel te zien, dus dan blijft het open
@@ -19,15 +19,16 @@ export function maakPaneel(el, { inhoud, urls, open, opVouw }) {
   }
 
   function toon(id) {
-    const r = inhoud.ruimtes[id]
+    const r = plekken[id]
     if (nu === id) return
     nu = id
     const dump = r.werk.some((w) => w.pad?.includes('/dumps/')) || id === 'toilet'
-    const rij = inhoud.gebouw.verdiepingen.find((v) => v.ruimtes.includes(id)).ruimtes
-    const i = rij.indexOf(id)
-    const buur = (b, links) => (inhoud.ruimtes[b] ? `<a href="#/${b}">${links ? '← ' : ''}${esc(inhoud.ruimtes[b].naam)}${links ? '' : ' →'}</a>` : '<span></span>')
+    // rechtstreeks naar elke andere ruimte, zonder langs buiten te moeten
+    const reis = inhoud.gebouw.verdiepingen
+      .map((v) => `<li><span class="nr" aria-hidden="true">${v.nummer}</span><div>${v.ruimtes.filter((b) => inhoud.ruimtes[b]).map((b) => `<a href="#/${b}"${b === id ? ' aria-current="page"' : ''}>${esc(inhoud.ruimtes[b].naam)}</a>`).join('')}</div></li>`)
+      .join('')
     const map = `content/ruimtes/${id}/${id === 'toilet' ? 'dumps' : 'werk'}/`
-    const leeg = id === 'inkom' ? '' : `<p class="nota">${dump ? 'Nog geen dumps.' : 'Het werk volgt nog.'}${import.meta.env.DEV ? ` Zet foto's, video's of geluid in <code>${map}</code>` : ''}</p>`
+    const leeg = id === 'inkom' || r.gang ? '' : `<p class="nota">${dump ? 'Nog geen dumps.' : 'Het werk volgt nog.'}${import.meta.env.DEV ? ` Zet foto's, video's of geluid in <code>${map}</code>` : ''}</p>`
     el.innerHTML = `
       <button class="kop" type="button" aria-expanded="true"><h2>${esc(r.naam)}</h2>${r.wat ? `<p>${esc(r.wat)}</p>` : ''}<span id="vouw"></span></button>
       <div class="lijf">
@@ -36,7 +37,7 @@ export function maakPaneel(el, { inhoud, urls, open, opVouw }) {
         ${r.werk.length ? `<ul class="werk${dump ? ' breed' : ''}">${r.werk.map(kaart).join('')}</ul>` : leeg}
         ${r.schets ? '<p class="nota">Deze ruimte is voorlopig een schets. De echte scan volgt.</p>' : ''}
       </div>
-      ${rij.length > 1 ? `<nav class="buren" aria-label="Ruimtes hiernaast">${buur(rij[i - 1], true)}${buur(rij[i + 1], false)}</nav>` : ''}`
+      <nav class="reis" aria-label="Naar een andere ruimte"><ol>${reis}</ol></nav>`
     el.scrollTop = 0
     vouw(vouwbaar())
   }
@@ -48,7 +49,7 @@ export function maakPaneel(el, { inhoud, urls, open, opVouw }) {
     kop.setAttribute('aria-expanded', String(!dicht))
     kop.tabIndex = vouwbaar() ? 0 : -1
     el.querySelector('#vouw').textContent = dicht ? 'Meer' : 'Minder'
-    for (const d of el.querySelectorAll('.lijf, .buren')) d.inert = dicht && smal.matches
+    for (const d of el.querySelectorAll('.lijf, .reis')) d.inert = dicht && smal.matches
     if (dicht) el.scrollTop = 0
     opVouw?.()
   }
