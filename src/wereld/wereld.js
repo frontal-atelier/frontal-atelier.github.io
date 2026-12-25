@@ -12,6 +12,7 @@ const OOG = 1.5
 const graad = Math.PI / 180
 const klem = (v, a, b) => Math.max(a, Math.min(b, v))
 const VLUCHT = 2600 // ms van buiten naar binnen, of omgekeerd
+const LOS = { teVoet: 0.5, vlucht: 0.85 } // hoe ver de punten onderweg uiteengaan, 0 = niet
 const RUSTIG = matchMedia('(prefers-reduced-motion: reduce)')
 
 export class Wereld {
@@ -106,9 +107,14 @@ export class Wereld {
     const W = (this.W = innerWidth)
     const H = (this.Hs = innerHeight)
     const dpr = Math.min(devicePixelRatio || 1, this.kwaliteit.dpr)
-    this.r.setPixelRatio(dpr)
-    this.r.setSize(W, H, false)
-    this.licht.maat(this.canvas.width, this.canvas.height, dpr)
+    const scherm = `${W} ${H} ${dpr}`
+    if (scherm !== this.scherm) {
+      // enkel als het scherm echt verandert: een nieuw beeldvlak kost een hapering
+      this.scherm = scherm
+      this.r.setPixelRatio(dpr)
+      this.r.setSize(W, H, false)
+      this.licht.maat(this.canvas.width, this.canvas.height, dpr)
+    }
     const v = this.op.vak(this.actief ? 'binnen' : 'buiten')
     this.doelVak = v
     if (this.vak.b <= 1) this.vak = { ...v }
@@ -161,6 +167,7 @@ export class Wereld {
     const klaar = () => {
       if (beurt !== this.beurt) return
       this.overgang = false
+      this.uiteen = 0
       this.binnen = k ? 1 : 0
       if (k) this.#hang(k)
       this.wek(400)
@@ -172,8 +179,10 @@ export class Wereld {
       const b = this.bez
       let yaw = begin
       let vorig = 0
-      let hel = b.pitch // omhoog of omlaag kijken op de trap
-      await this.animeer(klem(900 + r.lengte * 230, 1200, 6500), (t) => {
+      const duur = klem(900 + r.lengte * 230, 1200, 6500)
+      const los = this.uiteen || 0
+      let klok = 0
+      await this.animeer(duur, (t) => {
         if (beurt !== this.beurt) return
         const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2
         const s = e * r.lengte
@@ -181,10 +190,14 @@ export class Wereld {
         const [vx, vy, vz] = opRoute(r, s + 1.3)
         const plat = Math.hypot(vx - x, vz - z)
         if (plat > 0.15) yaw = mengHoek(yaw, Math.atan2(x - vx, z - vz), 1 - Math.exp(-(s - vorig) * 1.6))
-        hel += (klem((vy - y) * 0.35, -0.5, 0.4) - hel) * (1 - Math.exp(-(s - vorig) * 2.5))
         vorig = s
         const eind = zacht(klem((t - 0.72) / 0.28, 0, 1))
-        Object.assign(b, { x, y, z, yaw: mengHoek(yaw, doelB.yaw, eind), pitch: hel + (doelB.pitch - hel) * eind })
+        // je hoofd volgt de trap traag, even traag op elk toestel
+        const kijk = klem((vy - y) * 0.35, -0.5, 0.4) * (1 - eind) + doelB.pitch * eind
+        const pitch = t >= 1 ? doelB.pitch : b.pitch + (kijk - b.pitch) * (1 - Math.exp(-(t - klok) * duur * 0.0077))
+        klok = t
+        Object.assign(b, { x, y, z, yaw: mengHoek(yaw, doelB.yaw, eind), pitch })
+        this.uiteen = Math.max(los * (1 - t * 4), LOS.teVoet * Math.sin(Math.PI * t) ** 1.5)
         this.binnen = 1
         this.pose = poseVan(b, this.#hoek())
       }, { sleutel: 'ga' })
@@ -193,6 +206,7 @@ export class Wereld {
     // tussen buiten en binnen: je draait op je plek en glijdt recht door de gevel
     const plek = k ? doelB : { ...this.bez }
     const vanaf = this.#hoek()
+    const los = this.uiteen || 0
     if (k) this.bez = doelB
     await this.animeer(RUSTIG.matches ? 1 : VLUCHT, (t) => {
       if (beurt !== this.beurt) return
@@ -205,6 +219,7 @@ export class Wereld {
         const d = glij(t / 0.5)
         this.pose = mengPose(vanBinnen > 0.95 ? poseVan({ ...plek, yaw: mengHoek(plek.yaw, naar.yaw, d), pitch: plek.pitch * (1 - d) }, vanaf) : van, naar, s)
       }
+      this.uiteen = Math.max(los * (1 - t * 4), LOS.vlucht * Math.sin(Math.PI * t) ** 1.5)
       this.binnen = vanBinnen + ((k ? 1 : 0) - vanBinnen) * s
     }, { sleutel: 'ga' })
     klaar()
@@ -534,10 +549,13 @@ export class Wereld {
       const { u } = k.wolk
       const hier = k === this.actief
       // binnen zie je ook wat vlakbij ligt, door de deuropeningen
-      const deel = hier ? 1 : Math.max(1 - b, klem(1.6 - (this.#buiten(k, this.bez) - k.ver) / 1.6, 0, 1))
+      const weg = this.#buiten(k, this.bez)
+      const zelfde = this.bez.y > k.y && this.bez.y < k.y + k.h // ver kijken kan enkel op hetzelfde verdiep
+      const deel = hier ? 1 : Math.max(1 - b, klem(1.6 - (weg - (zelfde ? k.ver : 0)) / 1.6, 0, 1))
       u.uDeel.value = deel
       k.wolk.obj.visible = deel > 0.01
-      k.wolk.teken(Math.round((this.kwaliteit.buiten + (this.kwaliteit.binnen - this.kwaliteit.buiten) * zacht(klem(b * 1.7 - 0.4, 0, 1))) * this.zuinig))
+      const veel = !hier && weg > 2.5 ? this.kwaliteit.buur : this.kwaliteit.binnen
+      k.wolk.teken(Math.round((this.kwaliteit.buiten + (veel - this.kwaliteit.buiten) * zacht(klem(b * 1.7 - 0.4, 0, 1))) * this.zuinig))
       const { stap, punten, maat: [B, H, D] } = k.info.scan
       const n = k.wolk.getekend
       u.uStap.value = stap ? stap * Math.sqrt(Math.max(1, punten / n)) : Math.sqrt((2 * (B * H + B * D + H * D) * 1.25) / n)
@@ -546,6 +564,7 @@ export class Wereld {
       u.uMaxPx.value = px[1]
       u.uMist.value = 0.05 * b
       u.uPlat.value = plat
+      u.uUiteen.value = this.uiteen || 0
       // buiten schemeren de ruimtes door de gevel, de aangewezen ruimte het sterkst
       u.uHelder.value = b ** 3 * this.felheid + (1 - b) * (0.06 + 0.26 * u.uKleur.value - 0.045 * this.dof)
       // binnen dekken meubels de muur erachter af, buiten kijk je overal doorheen
@@ -559,6 +578,7 @@ export class Wereld {
       w.u.uMinPx.value = px[0]
       w.u.uMaxPx.value = px[1]
       w.u.uPlat.value = plat
+      w.u.uUiteen.value = this.uiteen || 0
       w.u.uHelder.value = w === this.gevel ? 0.2 - 0.11 * this.dof : 0.3 - 0.1 * this.dof
       w.u.uDeel.value = klem(1.15 - b * 1.6, 0, 1)
       w.obj.visible = b < 0.72

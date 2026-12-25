@@ -7,6 +7,7 @@ export function maakPaneel(el, { inhoud, plekken, urls, open, opVouw }) {
   const smal = matchMedia('(max-width: 760px), (max-aspect-ratio: 9/10)')
   // zonder 3D valt er niets achter het paneel te zien, dus dan blijft het open
   const vouwbaar = () => smal.matches && !document.body.classList.contains('geen3d')
+  const gang = () => Boolean(plekken[nu]?.gang) // daar valt niets open te vouwen
 
   function kaart(w, i) {
     const u = esc(urls[w.pad] || '')
@@ -23,10 +24,10 @@ export function maakPaneel(el, { inhoud, plekken, urls, open, opVouw }) {
     if (nu === id) return
     nu = id
     const dump = r.werk.some((w) => w.pad?.includes('/dumps/')) || id === 'toilet'
-    // rechtstreeks naar elke andere ruimte, zonder langs buiten te moeten
-    const reis = inhoud.gebouw.verdiepingen
-      .map((v) => `<li><span class="nr" aria-hidden="true">${v.nummer}</span><div>${v.ruimtes.filter((b) => inhoud.ruimtes[b]).map((b) => `<a href="#/${b}"${b === id ? ' aria-current="page"' : ''}>${esc(inhoud.ruimtes[b].naam)}</a>`).join('')}</div></li>`)
-      .join('')
+    // naast wie zit je? In de gang en de inkom staan er geen buren
+    const rij = r.gang ? [] : inhoud.gebouw.verdiepingen.find((v) => v.ruimtes.includes(id)).ruimtes
+    const i = rij.indexOf(id)
+    const buur = (b, links) => (inhoud.ruimtes[b] ? `<a href="#/${b}">${links ? '← ' : ''}${esc(inhoud.ruimtes[b].naam)}${links ? '' : ' →'}</a>` : '<span></span>')
     const map = `content/ruimtes/${id}/${id === 'toilet' ? 'dumps' : 'werk'}/`
     const leeg = id === 'inkom' || r.gang ? '' : `<p class="nota">${dump ? 'Nog geen dumps.' : 'Het werk volgt nog.'}${import.meta.env.DEV ? ` Zet foto's, video's of geluid in <code>${map}</code>` : ''}</p>`
     el.innerHTML = `
@@ -37,7 +38,7 @@ export function maakPaneel(el, { inhoud, plekken, urls, open, opVouw }) {
         ${r.werk.length ? `<ul class="werk${dump ? ' breed' : ''}">${r.werk.map(kaart).join('')}</ul>` : leeg}
         ${r.schets ? '<p class="nota">Deze ruimte is voorlopig een schets. De echte scan volgt.</p>' : ''}
       </div>
-      <nav class="reis" aria-label="Naar een andere ruimte"><ol>${reis}</ol></nav>`
+      ${rij.length > 1 ? `<nav class="buren" aria-label="Ruimtes hiernaast">${buur(rij[i - 1], true)}${buur(rij[i + 1], false)}</nav>` : ''}`
     el.scrollTop = 0
     vouw(vouwbaar())
   }
@@ -47,9 +48,9 @@ export function maakPaneel(el, { inhoud, plekken, urls, open, opVouw }) {
     const kop = el.querySelector('.kop')
     if (!kop) return
     kop.setAttribute('aria-expanded', String(!dicht))
-    kop.tabIndex = vouwbaar() ? 0 : -1
-    el.querySelector('#vouw').textContent = dicht ? 'Meer' : 'Minder'
-    for (const d of el.querySelectorAll('.lijf, .reis')) d.inert = dicht && smal.matches
+    kop.tabIndex = vouwbaar() && !gang() ? 0 : -1
+    el.querySelector('#vouw').textContent = gang() ? '' : dicht ? 'Meer' : 'Minder'
+    for (const d of el.querySelectorAll('.lijf, .buren')) d.inert = dicht && smal.matches
     if (dicht) el.scrollTop = 0
     opVouw?.()
   }
@@ -57,7 +58,7 @@ export function maakPaneel(el, { inhoud, plekken, urls, open, opVouw }) {
   el.addEventListener('click', (e) => {
     const w = e.target.closest('[data-werk]')
     if (w) return open(inhoud.ruimtes[nu], +w.dataset.werk)
-    if (e.target.closest('.kop') && vouwbaar() && !geveegd) vouw(!el.classList.contains('dicht'))
+    if (e.target.closest('.kop') && vouwbaar() && !gang() && !geveegd) vouw(!el.classList.contains('dicht'))
   })
   // vegen op de kop: omhoog is open, omlaag is dicht
   let y0 = null
@@ -67,7 +68,7 @@ export function maakPaneel(el, { inhoud, plekken, urls, open, opVouw }) {
     if (e.target.closest('.kop')) y0 = e.clientY
   })
   addEventListener('pointerup', (e) => {
-    if (y0 !== null && vouwbaar() && Math.abs(e.clientY - y0) > 24) {
+    if (y0 !== null && vouwbaar() && !gang() && Math.abs(e.clientY - y0) > 24) {
       geveegd = true
       vouw(e.clientY > y0)
     }

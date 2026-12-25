@@ -10,7 +10,7 @@ export const TIJD = { value: 0 }
 const vertex = /* glsl */ `
 uniform vec3 uMin, uMax, uMaat, uGlans;
 uniform mat4 uScan;
-uniform float uStap, uGrof, uSchaal, uMinPx, uMaxPx, uBouw, uPlat, uDeel, uLicht, uKleur, uDuo, uHelder, uTijd, uStof, uMist, uVlak, uKant;
+uniform float uStap, uGrof, uSchaal, uMinPx, uMaxPx, uBouw, uPlat, uDeel, uLicht, uKleur, uDuo, uHelder, uTijd, uStof, uMist, uVlak, uKant, uUiteen;
 uniform vec4 uWervel; // plek + voortgang
 uniform vec4 uDeur; // van x, tot x, hoogte, hoe fel
 attribute vec4 punt; // x, y, z en kleur (RGB565)
@@ -33,6 +33,18 @@ void main() {
     float ver = 0.03 + 0.55 * b * b * b;
     p += vec3(cos(a), 0.7 * sin(a * 3.0), sin(a)) * ver;
     p += 0.05 * vec3(sin(uTijd * 0.31 + a * 5.0), sin(uTijd * 0.23 + a * 9.0), cos(uTijd * 0.27 + a * 7.0));
+  }
+
+  // onderweg laten de punten elkaar even los: de meeste een beetje, enkele ver
+  float uit = 0.0;
+  float waaier = 0.0;
+  if (uUiteen > 0.0) {
+    float a = hash(punt.yx + 5.3) * 6.2831853;
+    waaier = hash(punt.xz + 2.9);
+    float b = waaier;
+    uit = smoothstep(0.0, 1.0, clamp(uUiteen * 1.35 - 0.35 * h, 0.0, 1.0));
+    vec3 kant3 = vec3(cos(a), 1.5 * h2 - 0.6, sin(a));
+    p += uit * (0.05 + 0.10 * b + 0.65 * b * b * b * b * b) * kant3;
   }
 
   // opbouw: de punten waaien van onder naar boven op hun plaats
@@ -63,9 +75,13 @@ void main() {
   float recht = kant > 0.5 ? abs(dot(normalize((modelViewMatrix * uScan * vec4(as, 0.0)).xyz), normalize(mv.xyz))) : 0.6;
 
 #ifdef DICHT
-  gl_PointSize = clamp(uGrof * uSchaal / ver * 1.25, 1.0, 60.0);
+  // punten die ver wegwaaien of vlak voor je neus hangen dekken onderweg niets af,
+  // anders drijven er zwarte blokjes door het beeld
+  float dik = uGrof * uSchaal / ver * 1.25;
+  gl_PointSize = clamp(dik, 1.0, 60.0) * (1.0 - 0.3 * uit);
+  weg += step(0.3, uit * waaier) + step(mix(400.0, 7.0 + 9.0 * h2, smoothstep(0.0, 0.22, uUiteen)), dik);
   // enkel de diepte schuift op, niet de plek op het scherm; langs een muur wat meer
-  float speling = 0.012 + 0.006 * ver + 0.7 * uGrof * (0.7 + sqrt(1.0 - recht * recht) / max(recht, 0.05));
+  float speling = 0.012 + 0.006 * ver + 0.7 * uGrof * (0.7 + sqrt(1.0 - recht * recht) / max(recht, 0.05)) + 0.4 * uUiteen;
   weg += los + step(s, 0.98);
   gl_Position = projectionMatrix * mv;
   vec4 achter = projectionMatrix * vec4(mv.xy, mv.z - speling, 1.0);
@@ -86,7 +102,7 @@ void main() {
 
   vPx = clamp(cel * 0.62, uMinPx, uMaxPx);
   float kracht = min(1.0, cel * cel / (vPx * vPx) * 0.46 * pow(max(recht, 0.06), 0.5)); // randen iets feller
-  kracht *= exp(-ver * uMist) * uHelder * smoothstep(0.0, 0.5, s) * (1.0 + los * 0.8);
+  kracht *= exp(-ver * uMist) * uHelder * smoothstep(0.0, 0.5, s) * (1.0 + los * 0.8) * (1.0 - 0.35 * uUiteen);
   vKleur = c * kracht;
   if (uDeur.w > 0.0) {
     // de straatdeur gloeit, met een plasje licht op de stoep
@@ -128,7 +144,7 @@ export class Wolk {
       uMin: { value: new THREE.Vector3(...kop.min) }, uMax: { value: new THREE.Vector3(...kop.max) }, uMaat: { value: new THREE.Vector3(...kop.maat) },
       uScan: { value: new THREE.Matrix4() }, uStap: { value: 0.02 }, uGrof: { value: (kop.stap || 0.03) * 2 }, uKant: { value: kop.kant ? 1 : 0 }, uSchaal: { value: 1000 },
       uMinPx: { value: 1.4 }, uMaxPx: { value: 4 }, uBouw: { value: 0 }, uPlat: { value: 0 }, uDeel: { value: 1 }, uLicht: { value: 1 }, uHelder: { value: 1 },
-      uKleur: { value: 0 }, uDuo: { value: duo }, uVlak: { value: 0 }, uWervel: { value: new THREE.Vector4(0, 0, 0, 0) }, uDeur: { value: new THREE.Vector4(0, 0, 0, 0) }, uTijd: TIJD, uStof: { value: stof }, uMist: { value: 0 },
+      uKleur: { value: 0 }, uDuo: { value: duo }, uVlak: { value: 0 }, uUiteen: { value: 0 }, uWervel: { value: new THREE.Vector4(0, 0, 0, 0) }, uDeur: { value: new THREE.Vector4(0, 0, 0, 0) }, uTijd: TIJD, uStof: { value: stof }, uMist: { value: 0 },
       uGlans: { value: new THREE.Vector3(1, 1, 1) },
     }
     const deel = { uniforms: this.u, vertexShader: vertex, fragmentShader: fragment }

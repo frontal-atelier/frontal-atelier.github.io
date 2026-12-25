@@ -88,13 +88,9 @@ body[data-stand='binnen'] #voor { opacity: 0; visibility: hidden; }
 .werk small { font-size: 14px; color: var(--dof); }
 .nota { font-size: 14px; color: var(--dof); }
 .nota code { font: inherit; color: var(--wit); overflow-wrap: anywhere; }
-.reis { margin-right: 26px; padding: 8px 0 14px; border-top: 1px solid var(--lijn); }
-.reis li { display: grid; grid-template-columns: 28px 1fr; }
-.reis .nr { line-height: 44px; }
-.reis li > div { display: flex; flex-wrap: wrap; column-gap: 20px; }
-.reis a { min-height: 44px; line-height: 44px; text-decoration: none; color: var(--dof); white-space: nowrap; }
-.reis a:hover { color: #fff; }
-.reis a[aria-current] { color: #fff; font-weight: 700; letter-spacing: -0.02em; }
+.buren { display: flex; justify-content: space-between; gap: 16px; padding-right: 26px; border-top: 1px solid var(--lijn); }
+.buren a { display: flex; align-items: center; min-height: 54px; text-decoration: none; color: var(--dof); }
+.buren a:hover { color: #fff; }
 #vouw { display: none; }
 
 #hint {
@@ -129,7 +125,7 @@ body[data-stand='binnen'] #voor { opacity: 0; visibility: hidden; }
   .nr, #bellen b { line-height: 40px; }
   #bellen a { min-height: 40px; }
 
-  #paneel { left: 0; top: auto; width: auto; max-height: min(72dvh, 620px); padding: 0 0 env(safe-area-inset-bottom); background: var(--vlak); }
+  #paneel { left: 0; top: auto; width: auto; height: min(72dvh, 620px); padding: 0 0 env(safe-area-inset-bottom); background: var(--vlak); }
   #paneel.dicht { transform: translateY(calc(100% - 92px - env(safe-area-inset-bottom))); overflow: hidden; background: linear-gradient(transparent, var(--nacht) 40px); }
   #paneel.weg { transform: translateY(100%); }
   .kop { position: sticky; top: 0; z-index: 1; background: #070a10; padding: 18px 18px 10px; min-height: 92px; display: grid; grid-template-columns: 1fr auto; align-content: start; touch-action: none; }
@@ -138,7 +134,7 @@ body[data-stand='binnen'] #voor { opacity: 0; visibility: hidden; }
   .kop p { grid-row: 2; margin-top: 4px; }
   #vouw { display: block; line-height: 30px; color: var(--dof); }
   .lijf { padding: 12px 18px 26px; }
-  .reis { position: sticky; bottom: 0; margin: 0; padding: 6px 18px; background: #070a10; }
+  .buren { padding: 0 18px; }
   #hint { bottom: calc(100px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 760px) and (max-height: 700px) {
