@@ -1,0 +1,152 @@
+@import '@fontsource/arimo/latin-400.css';
+@import '@fontsource/arimo/latin-700.css';
+
+:root {
+  --blauw: #264eff;
+  --nacht: #0a0a0a;
+  --wit: #fff;
+  --binnen: 0; /* 0 = buiten, 1 = binnen; de 3D-wereld zet deze waarde */
+  --rand: clamp(16px, 2.2vw, 32px);
+  --paneel: 380px;
+  --ease: cubic-bezier(0.2, 0.7, 0.1, 1);
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body {
+  font: 400 17px/1.45 'Helvetica Neue', 'Nimbus Sans', Arimo, Arial, sans-serif;
+  color: var(--wit);
+  background: color-mix(in srgb, var(--nacht) calc(var(--binnen) * 100%), var(--blauw));
+  -webkit-text-size-adjust: 100%;
+}
+a { color: inherit; text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+ul, ol { list-style: none; padding: 0; }
+:focus-visible { outline: 2px solid var(--wit); outline-offset: 3px; }
+::selection { background: var(--wit); color: var(--blauw); }
+[hidden] { display: none !important; }
+.stil { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+#wereld { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
+
+/* ---------- buiten: de bellen ---------- */
+#voor {
+  position: fixed; left: var(--rand); bottom: var(--rand); width: min(340px, 30vw);
+  pointer-events: none; transition: opacity 0.35s, visibility 0.35s;
+}
+#voor a { pointer-events: auto; }
+body[data-stand='binnen'] #voor { opacity: 0; visibility: hidden; }
+#bellen > li { display: grid; grid-template-columns: 34px 1fr; padding-bottom: 18px; }
+.nr { font-weight: 700; font-size: 17px; line-height: 40px; }
+#bellen a { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; min-height: 40px; text-decoration: none; }
+#bellen b { font-size: clamp(25px, 2.3vw, 34px); line-height: 40px; letter-spacing: -0.045em; white-space: nowrap; transition: transform 0.35s var(--ease); }
+#bellen a span { font-size: 15px; text-align: right; }
+#bellen a:is(:hover, :focus-visible, .aan) b { transform: translateX(10px); }
+#adres { padding: 4px 0 0 34px; font-size: 15px; }
+#adres a { display: inline-block; padding: 6px 0; }
+
+/* ---------- binnen ---------- */
+#buiten {
+  position: fixed; z-index: 3; left: var(--rand); top: max(var(--rand), env(safe-area-inset-top));
+  display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 7px 14px 7px 8px; background: var(--nacht); font-weight: 700; letter-spacing: -0.02em;
+}
+#plan { display: grid; gap: 2px; width: 62px; }
+#plan i { display: flex; gap: 2px; }
+#plan u { height: 12px; background: var(--blauw); transition: background 0.3s; }
+#plan u.hier { background: var(--wit); }
+#buiten:hover #plan u:not(.hier) { background: #5b79ff; }
+
+#paneel {
+  position: fixed; z-index: 2; right: 0; top: 0; bottom: 0; width: var(--paneel); background: var(--blauw);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #ffffff80 transparent;
+  transition: transform 0.55s var(--ease); display: flex; flex-direction: column;
+}
+#paneel.weg { transform: translateX(100%); }
+.kop { display: block; width: 100%; text-align: left; padding: calc(var(--rand) - 6px) 26px 0; }
+.kop h2 { font-size: 54px; line-height: 0.95; letter-spacing: -0.06em; text-wrap: balance; overflow-wrap: break-word; }
+.kop p { font-weight: 700; letter-spacing: -0.02em; margin-top: 10px; }
+.lijf { padding: 26px 26px 32px; display: grid; gap: 26px; flex: 1; align-content: start; }
+.tekst { display: grid; gap: 0.8em; max-width: 34em; }
+.tekst :is(ul, ol) { list-style: disc; padding-left: 1.1em; }
+.links { display: grid; }
+.links a { display: flex; align-items: center; min-height: 44px; border-top: 1px solid #ffffff59; font-weight: 700; letter-spacing: -0.02em; text-decoration: none; overflow-wrap: anywhere; }
+.links li:last-child a { border-bottom: 1px solid #ffffff59; }
+.links a:hover { text-decoration: underline; }
+.werk { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 10px; }
+.werk.breed { grid-template-columns: 1fr; }
+.werk button { display: block; width: 100%; text-align: left; }
+.werk :is(img, video) { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #0a0a0a; }
+.werk.breed :is(img, video) { aspect-ratio: auto; max-height: 420px; }
+.werk .blok { display: grid; place-items: end start; aspect-ratio: 4 / 3; padding: 10px; background: #0a0a0a; font-weight: 700; letter-spacing: -0.02em; }
+.werk strong { display: block; margin-top: 7px; font-size: 15px; line-height: 1.25; letter-spacing: -0.01em; }
+.werk small { font-size: 14px; }
+.nota { font-size: 15px; }
+.nota code { font: inherit; font-weight: 700; overflow-wrap: anywhere; }
+.buren { display: flex; justify-content: space-between; gap: 16px; padding: 0 26px; border-top: 1px solid #ffffff59; }
+.buren a { display: flex; align-items: center; min-height: 58px; font-weight: 700; letter-spacing: -0.02em; text-decoration: none; }
+.buren a:hover { text-decoration: underline; }
+#vouw { display: none; }
+
+#hint {
+  position: fixed; z-index: 1; left: var(--rand); bottom: var(--rand); max-width: min(420px, calc(100vw - 2 * var(--rand)));
+  font-weight: 700; letter-spacing: -0.02em; background: var(--nacht); padding: 8px 12px; pointer-events: none;
+}
+
+/* ---------- een werk groot bekijken ---------- */
+#kijker { width: 100vw; height: 100dvh; max-width: none; max-height: none; border: 0; padding: 0; background: var(--nacht); color: var(--wit); overflow: hidden; }
+#kijker[open] { display: grid; grid-template-rows: 1fr auto; }
+#kijker .beeld { min-height: 0; display: grid; place-items: center; padding: 72px var(--rand) 12px; }
+#kijker :is(img, video) { max-width: 100%; max-height: 100%; min-height: 0; }
+#kijker .beeld > * { grid-area: 1 / 1; }
+#kijker iframe { width: min(100%, 1280px); aspect-ratio: 16 / 9; max-height: 100%; border: 0; }
+#kijker audio { width: min(100%, 560px); }
+#kijker .bij { display: flex; gap: 8px 28px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; padding: 12px var(--rand) max(var(--rand), env(safe-area-inset-bottom)); max-height: 40dvh; overflow-y: auto; }
+#kijker h3 { font-size: 26px; line-height: 1.1; letter-spacing: -0.045em; }
+#kijker .knoppen { display: flex; gap: 22px; }
+#kijker .knoppen button, #sluit { min-height: 44px; min-width: 44px; font-weight: 700; letter-spacing: -0.02em; }
+#kijker button:hover { text-decoration: underline; text-underline-offset: 0.18em; }
+#sluit { position: absolute; right: var(--rand); top: max(14px, env(safe-area-inset-top)); text-align: right; }
+
+/* ---------- telefoon en smal scherm ---------- */
+@media (max-width: 760px), (max-aspect-ratio: 9/10) {
+  :root { --rand: 18px; }
+  #voor { right: var(--rand); width: auto; bottom: max(10px, env(safe-area-inset-bottom)); }
+  #bellen > li { padding-bottom: 6px; grid-template-columns: 30px 1fr; }
+  .nr, #bellen b { line-height: 44px; }
+  #bellen a { min-height: 44px; }
+  #bellen b { font-size: 27px; }
+  #adres { padding: 0 0 0 30px; }
+
+  #paneel { left: 0; top: auto; width: auto; height: min(72dvh, 620px); padding-bottom: env(safe-area-inset-bottom); }
+  #paneel.dicht { transform: translateY(calc(100% - 104px - env(safe-area-inset-bottom))); overflow: hidden; }
+  #paneel.weg { transform: translateY(100%); }
+  .kop { position: sticky; top: 0; z-index: 1; background: var(--blauw); padding: 16px 18px 12px; min-height: 104px; display: grid; grid-template-columns: 1fr auto; align-content: start; touch-action: none; }
+  .kop h2 { font-size: 40px; }
+  .kop p { grid-row: 2; margin-top: 8px; }
+  #vouw { display: block; font-weight: 700; letter-spacing: -0.02em; line-height: 40px; }
+  .lijf { padding: 12px 18px 26px; }
+  .buren { padding: 0 18px; }
+  #hint { bottom: calc(118px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 760px) and (max-height: 700px) {
+  #bellen b, .nr { line-height: 40px; }
+  #bellen a { min-height: 40px; }
+  #bellen b { font-size: 24px; }
+}
+/* liggende telefoon */
+@media (max-height: 480px) and (min-aspect-ratio: 9/10) {
+  :root { --paneel: 300px; }
+  #voor { width: 290px; bottom: 10px; }
+  #bellen > li { padding-bottom: 4px; }
+  .nr, #bellen b { line-height: 38px; font-size: 21px; }
+  #bellen a { min-height: 38px; }
+  #adres { padding-top: 0; }
+  .kop h2 { font-size: 38px; }
+}
+/* zonder 3D blijven de lijst en de profielen gewoon werken */
+body.geen3d #voor { width: min(640px, calc(100vw - 2 * var(--rand))); }
+body.geen3d #paneel { inset: 100px 0 0; width: auto; height: auto; }
+body.geen3d #paneel > * { width: min(640px, 100%); flex: none; }
+body.geen3d #vouw { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; }
+}

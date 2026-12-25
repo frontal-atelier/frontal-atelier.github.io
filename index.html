@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>%NAAM%</title>
+    <meta name="description" content="%OMSCHRIJVING%" />
+    <meta name="theme-color" content="#264eff" />
+    <meta property="og:title" content="%NAAM%" />
+    <meta property="og:description" content="%OMSCHRIJVING%" />
+    <link rel="icon" href="./icoon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/stijl.css" />
+  </head>
+  <body data-stand="buiten">
+    <canvas id="wereld" aria-hidden="true"></canvas>
+
+    <main id="voor">
+      <h1 class="stil">%NAAM%</h1>
+      <nav aria-label="Wie zit waar in het gebouw">
+        <ol id="bellen"><!--bellen--></ol>
+      </nav>
+      <p id="adres"><a href="#/inkom">%ADRES%</a></p>
+    </main>
+
+    <button id="buiten" type="button" hidden><span id="plan" aria-hidden="true"></span>Buiten</button>
+    <aside id="paneel" aria-label="Over deze ruimte" hidden></aside>
+    <p id="hint" role="status" hidden></p>
+    <dialog id="kijker" aria-label="Werk"></dialog>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

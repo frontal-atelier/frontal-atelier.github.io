@@ -1,0 +1,29 @@
+{
+  "name": "frontal-atelier",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Het gebouw van Frontal Atelier als pointcloud waar je doorheen kan stappen.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "node scripts/check.mjs",
+    "scan": "node scripts/scan.mjs",
+    "video": "node scripts/video.mjs",
+    "schets": "node scripts/schets.mjs",
+    "opname": "node scripts/opname.mjs"
+  },
+  "dependencies": {
+    "@fontsource/arimo": "^5.3.1",
+    "marked": "^18.4.4",
+    "three": "^0.188.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6"
+  }
+}

@@ -1,0 +1,15 @@
+# Het gebouw, van boven naar beneden. De volgorde van de ruimtes is links naar rechts.
+# Elke naam verwijst naar een map in content/ruimtes/.
+naam: Frontal Atelier
+adres: Anspachlaan 77, 1000 Brussel
+omschrijving: Studio's en ateliers in één gebouw aan de Anspachlaan in Brussel. Stap binnen en bekijk wie er werkt en waaraan.
+verdiepingen:
+  - naam: 2de verdiep
+    nummer: 2
+    ruimtes: [victor, laurens, stab-peet]
+  - naam: 1ste verdiep
+    nummer: 1
+    ruimtes: [paulo, toilet, michiel]
+  - naam: Gelijkvloers
+    nummer: 0
+    ruimtes: [inkom]

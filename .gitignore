@@ -1,0 +1,7 @@
+node_modules/
+dist/
+scans/
+.DS_Store
+Thumbs.db
+*.psht
+*.ply
