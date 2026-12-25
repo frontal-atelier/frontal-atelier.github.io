@@ -19,11 +19,12 @@ verdiepingen:
 # (0 is de gevel, negatief is verder naar achter). Deze maten komen uit de scan
 # van het hele gebouw; pas ze enkel aan als je een nieuwe scan plaatst.
 #   sta: waar je binnenkomt [x, z]    kijk: waar je naar kijkt, in graden (0 = weg van de straat)
+#   ver: 4     je ziet de ruimte al zoveel meter vroeger liggen, bijvoorbeeld achter een gangetje
 #   gang: ja   deze ruimte verbindt de andere; je staat er als je nergens anders bent
 plaatsen:
   inkom: { x: [-0.95, 3.4], y: [0, 11.2], z: [-20.85, 0.05], sta: [2.6, -0.6], kijk: 0, kantel: 8, gang: ja }
   paulo: { x: [-3.3, 2.65], y: [3.5, 6.85], z: [-12.15, -0.05], sta: [-1.2, -7.9], kijk: 0 }
-  michiel: { x: [-3.3, 0.6], y: [3.5, 6.5], z: [-18.6, -12.9], sta: [-0.6, -15.2], kijk: 24 }
+  michiel: { x: [-3.3, 2.35], y: [3.45, 5.95], z: [-22.4, -19.2], sta: [0.5, -20.8], kijk: 88, kantel: -5, ver: 4 }
   laurens: { x: [0.8, 3.1], y: [7.3, 10.6], z: [-3.8, 0.15], sta: [2.5, -3.5], kijk: 158, kantel: -10 }
   victor: { x: [-2.9, 1.03], y: [7.4, 10.9], z: [-5.45, -0.25], sta: [-0.4, -4.6], kijk: 160 }
   stab-peet: { x: [-2.45, 1.7], y: [7.45, 10.5], z: [-12.5, -8.3], sta: [0, -8.6], kijk: 0 }

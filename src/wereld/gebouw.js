@@ -15,7 +15,7 @@ export function bouw(inhoud, urls, kwaliteit) {
       if (!info?.scan || !p) continue
       const [[x0, x1], [y0, y1], [z0, z1]] = [p.x, p.y, p.z]
       const wolk = new Wolk(info.scan, { url: urls[info.scan.pad], max: kwaliteit.binnen })
-      const k = { id, info, verdiep: v, x0, x1, y: y0, h: y1 - y0, z0, z1, b: x1 - x0, d: z1 - z0, mx: (x0 + x1) / 2, mz: (z0 + z1) / 2, sta: p.sta, kijk: p.kijk ?? 0, kantel: p.kantel ?? -6, gang: p.gang === true || p.gang === 'ja', wolk }
+      const k = { id, info, verdiep: v, x0, x1, y: y0, h: y1 - y0, z0, z1, b: x1 - x0, d: z1 - z0, mx: (x0 + x1) / 2, mz: (z0 + z1) / 2, sta: p.sta, kijk: p.kijk ?? 0, kantel: p.kantel ?? -6, gang: p.gang === true || p.gang === 'ja', ver: p.ver ?? 0, wolk }
       wolk.obj.position.set(k.mx, y0, k.mz)
       wolk.u.uVlak.value = -k.mz
       stel(k, info.stel)

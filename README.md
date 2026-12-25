@@ -5,7 +5,7 @@ Het gebouw aan de Anspachlaan als pointcloud. Buiten sta je voor de gevel en sch
 | Verdiep | Ruimtes |
 | --- | --- |
 | 2 | Victor, Laurens, Stab & Peet |
-| 1 | Paulo (Frontal studio), Toilet, Michiel |
+| 1 | Paulo (Frontal studio), Michiel, Toilet |
 | 0 | Inkom |
 
 ## Iets toevoegen zonder te programmeren
@@ -93,6 +93,8 @@ npm run dev
 De indeling staat in `content/gebouw.yml`. Maak een map in `content/ruimtes/` met een `profiel.md` en een scan, zet de naam in de lijst bij het juiste verdiep en geef de ruimte onder `plaatsen` haar plek in het gebouw.
 
 Waar je kan lopen staat in `content/looppad.json`: punten op ooghoogte, `[x, hoogte, z]` in meter. Je kan overal tot een halve meter naast dat pad staan.
+
+Alles komt uit scans, behalve het gangetje tussen de deur onder de trap en de studio van Michiel: dat is niet gefilmd en dus getekend.
 
 ## Easter eggs
 

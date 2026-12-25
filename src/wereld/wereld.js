@@ -163,6 +163,7 @@ export class Wereld {
       const b = this.bez
       let yaw = begin
       let vorig = 0
+      let hel = b.pitch // omhoog of omlaag kijken op de trap
       await this.animeer(klem(900 + r.lengte * 230, 1200, 6500), (t) => {
         if (beurt !== this.beurt) return
         const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2
@@ -171,9 +172,10 @@ export class Wereld {
         const [vx, vy, vz] = opRoute(r, s + 1.3)
         const plat = Math.hypot(vx - x, vz - z)
         if (plat > 0.15) yaw = mengHoek(yaw, Math.atan2(x - vx, z - vz), 1 - Math.exp(-(s - vorig) * 1.6))
+        hel += (klem((vy - y) * 0.35, -0.5, 0.4) - hel) * (1 - Math.exp(-(s - vorig) * 2.5))
         vorig = s
         const eind = zacht(klem((t - 0.72) / 0.28, 0, 1))
-        Object.assign(b, { x, y, z, yaw: mengHoek(yaw, doelB.yaw, eind), pitch: b.pitch + (klem((vy - y) * 0.35, -0.5, 0.4) * (1 - eind) + doelB.pitch * eind - b.pitch) * 0.12 })
+        Object.assign(b, { x, y, z, yaw: mengHoek(yaw, doelB.yaw, eind), pitch: hel + (doelB.pitch - hel) * eind })
         this.binnen = 1
         this.pose = poseVan(b, this.#hoek())
       }, { sleutel: 'ga' })
@@ -487,7 +489,7 @@ export class Wereld {
       const { u } = k.wolk
       const hier = k === this.actief
       // binnen zie je ook wat vlakbij ligt, door de deuropeningen
-      const deel = hier ? 1 : Math.max(1 - b, klem(1.6 - this.#buiten(k, this.bez) / 1.6, 0, 1))
+      const deel = hier ? 1 : Math.max(1 - b, klem(1.6 - (this.#buiten(k, this.bez) - k.ver) / 1.6, 0, 1))
       u.uDeel.value = deel
       k.wolk.obj.visible = deel > 0.01
       k.wolk.teken(Math.round((b > 0.4 ? this.kwaliteit.binnen : this.kwaliteit.buiten) * this.zuinig))
