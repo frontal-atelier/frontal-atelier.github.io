@@ -43,6 +43,7 @@ void main() {
     waaier = hash(punt.xz + 2.9);
     float b = waaier;
     uit = smoothstep(0.0, 1.0, clamp(uUiteen * 1.35 - 0.35 * h, 0.0, 1.0));
+    a += 1.6 * uit + 0.35 * sin(uTijd * 0.9 + h * 6.2831853); // ze komen met een bochtje terug
     vec3 kant3 = vec3(cos(a), 1.5 * h2 - 0.6, sin(a));
     p += uit * (0.05 + 0.10 * b + 0.65 * b * b * b * b * b) * kant3;
   }
@@ -79,7 +80,7 @@ void main() {
   // anders drijven er zwarte blokjes door het beeld
   float dik = uGrof * uSchaal / ver * 1.25;
   gl_PointSize = clamp(dik, 1.0, 60.0) * (1.0 - 0.3 * uit);
-  weg += step(0.3, uit * waaier) + step(mix(400.0, 7.0 + 9.0 * h2, smoothstep(0.0, 0.22, uUiteen)), dik);
+  weg += step(0.3, uit * waaier) + step((7.0 + 9.0 * h2) * pow(50.0, 1.0 - smoothstep(0.0, 0.3, uUiteen)), dik);
   // enkel de diepte schuift op, niet de plek op het scherm; langs een muur wat meer
   float speling = 0.012 + 0.006 * ver + 0.7 * uGrof * (0.7 + sqrt(1.0 - recht * recht) / max(recht, 0.05)) + 0.4 * uUiteen;
   weg += los + step(s, 0.98);

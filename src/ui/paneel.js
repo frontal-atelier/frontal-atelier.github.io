@@ -24,10 +24,10 @@ export function maakPaneel(el, { inhoud, plekken, urls, open, opVouw }) {
     if (nu === id) return
     nu = id
     const dump = r.werk.some((w) => w.pad?.includes('/dumps/')) || id === 'toilet'
-    // naast wie zit je? In de gang en de inkom staan er geen buren
+    // wie zit er nog op dit verdiep? In de gang en de inkom staan er geen buren
     const rij = r.gang ? [] : inhoud.gebouw.verdiepingen.find((v) => v.ruimtes.includes(id)).ruimtes
     const i = rij.indexOf(id)
-    const buur = (b, links) => (inhoud.ruimtes[b] ? `<a href="#/${b}">${links ? '← ' : ''}${esc(inhoud.ruimtes[b].naam)}${links ? '' : ' →'}</a>` : '<span></span>')
+    const buur = (b, links) => `<a href="#/${b}">${links ? '← ' : ''}${esc(inhoud.ruimtes[b].naam)}${links ? '' : ' →'}</a>`
     const map = `content/ruimtes/${id}/${id === 'toilet' ? 'dumps' : 'werk'}/`
     const leeg = id === 'inkom' || r.gang ? '' : `<p class="nota">${dump ? 'Nog geen dumps.' : 'Het werk volgt nog.'}${import.meta.env.DEV ? ` Zet foto's, video's of geluid in <code>${map}</code>` : ''}</p>`
     el.innerHTML = `
@@ -38,7 +38,7 @@ export function maakPaneel(el, { inhoud, plekken, urls, open, opVouw }) {
         ${r.werk.length ? `<ul class="werk${dump ? ' breed' : ''}">${r.werk.map(kaart).join('')}</ul>` : leeg}
         ${r.schets ? '<p class="nota">Deze ruimte is voorlopig een schets. De echte scan volgt.</p>' : ''}
       </div>
-      ${rij.length > 1 ? `<nav class="buren" aria-label="Ruimtes hiernaast">${buur(rij[i - 1], true)}${buur(rij[i + 1], false)}</nav>` : ''}`
+      ${rij.length > 1 ? `<nav class="buren" aria-label="Ruimtes op dit verdiep"><span>${rij.slice(0, i).map((b) => buur(b, true)).join('')}</span><span>${rij.slice(i + 1).map((b) => buur(b, false)).join('')}</span></nav>` : ''}`
     el.scrollTop = 0
     vouw(vouwbaar())
   }

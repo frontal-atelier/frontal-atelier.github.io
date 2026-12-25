@@ -12,7 +12,9 @@ const OOG = 1.5
 const graad = Math.PI / 180
 const klem = (v, a, b) => Math.max(a, Math.min(b, v))
 const VLUCHT = 2600 // ms van buiten naar binnen, of omgekeerd
-const LOS = { teVoet: 0.5, vlucht: 0.85 } // hoe ver de punten onderweg uiteengaan, 0 = niet
+const LOS = { teVoet: 0.5, vlucht: 0.85, na: 1500 } // hoe ver de punten onderweg uiteengaan (0 = niet), en hoeveel ms ze na aankomst nodig hebben om samen te vallen
+/** Onderweg komen de punten los; bij aankomst zijn ze dat nog voor een deel (rest). */
+const losKomen = (t, rest) => (t < 0.5 ? Math.sin(Math.PI * t) ** 1.5 : 1 - (1 - rest) * zacht(t * 2 - 1))
 const RUSTIG = matchMedia('(prefers-reduced-motion: reduce)')
 
 export class Wereld {
@@ -153,6 +155,7 @@ export class Wereld {
     const vorige = this.actief
     const van = (this.pose ??= this.#buitenPose())
     const vanBinnen = this.binnen
+    for (const t of this.tweens) if (t.sleutel === 'los') this.tweens.delete(t)
     this.route = null
     this.ring.visible = false
     this.actief = k
@@ -167,7 +170,10 @@ export class Wereld {
     const klaar = () => {
       if (beurt !== this.beurt) return
       this.overgang = false
-      this.uiteen = 0
+      // je staat er al, en dan pas vallen de punten rustig op hun plaats
+      const los = this.uiteen || 0
+      if (RUSTIG.matches) this.uiteen = 0
+      else this.animeer(LOS.na, (t) => (this.uiteen = los * (1 - glij(t ** 0.75))), { sleutel: 'los' })
       this.binnen = k ? 1 : 0
       if (k) this.#hang(k)
       this.wek(400)
@@ -197,7 +203,7 @@ export class Wereld {
         const pitch = t >= 1 ? doelB.pitch : b.pitch + (kijk - b.pitch) * (1 - Math.exp(-(t - klok) * duur * 0.0077))
         klok = t
         Object.assign(b, { x, y, z, yaw: mengHoek(yaw, doelB.yaw, eind), pitch })
-        this.uiteen = Math.max(los * (1 - t * 4), LOS.teVoet * Math.sin(Math.PI * t) ** 1.5)
+        this.uiteen = Math.max(los * (1 - t * 4), LOS.teVoet * losKomen(t, 0.9))
         this.binnen = 1
         this.pose = poseVan(b, this.#hoek())
       }, { sleutel: 'ga' })
@@ -219,7 +225,7 @@ export class Wereld {
         const d = glij(t / 0.5)
         this.pose = mengPose(vanBinnen > 0.95 ? poseVan({ ...plek, yaw: mengHoek(plek.yaw, naar.yaw, d), pitch: plek.pitch * (1 - d) }, vanaf) : van, naar, s)
       }
-      this.uiteen = Math.max(los * (1 - t * 4), LOS.vlucht * Math.sin(Math.PI * t) ** 1.5)
+      this.uiteen = Math.max(los * (1 - t * 4), LOS.vlucht * losKomen(t, 0.55))
       this.binnen = vanBinnen + ((k ? 1 : 0) - vanBinnen) * s
     }, { sleutel: 'ga' })
     klaar()

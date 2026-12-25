@@ -89,6 +89,7 @@ body[data-stand='binnen'] #voor { opacity: 0; visibility: hidden; }
 .nota { font-size: 14px; color: var(--dof); }
 .nota code { font: inherit; color: var(--wit); overflow-wrap: anywhere; }
 .buren { display: flex; justify-content: space-between; gap: 16px; padding-right: 26px; border-top: 1px solid var(--lijn); }
+.buren span { display: flex; flex-wrap: wrap; column-gap: 22px; }
 .buren a { display: flex; align-items: center; min-height: 54px; text-decoration: none; color: var(--dof); }
 .buren a:hover { color: #fff; }
 #vouw { display: none; }
