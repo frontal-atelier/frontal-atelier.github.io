@@ -6,7 +6,7 @@ import { glij, mengHoek, mengPose, poseVan, zetCamera, zacht } from './camera.js
 import { Pad, opRoute } from './pad.js'
 import { hangOp } from './werken.js'
 import { Licht } from './licht.js'
-import { TIJD } from './punten.js'
+import { ADEM, LOOP, TIJD, VINGER, WOLKEN } from './punten.js'
 
 const OOG = 1.5
 const graad = Math.PI / 180
@@ -17,6 +17,16 @@ const VLUCHT = 2600 // ms van buiten naar binnen, of omgekeerd
 const LOS = { teVoet: 0.5, vlucht: 0.85, vallen: 1500, vroeger: 500 }
 /** Onderweg komen de punten los; bij aankomst zijn ze dat nog voor een deel (rest). */
 const losKomen = (t, rest) => (t < 0.5 ? Math.sin(Math.PI * t) ** 1.5 : 1 - (1 - rest) * zacht(t * 2 - 1))
+// hoe levend alles is; zet een getal op 0 om iets uit te schakelen
+const LEVEN = {
+  vinger: 1, // punten wijken uit voor je vinger of muis
+  kielzog: 1, // en voor je pad als je stapt
+  uitloop: 0.14, // seconden dat kijken nog uitglijdt nadat je loslaat
+  adem: 0.006, // meter dat de muren traag bewegen, binnen
+  ademBuiten: 0.03, // en buiten, waar je veel verder staat
+  wolken: 0.28, // hoeveel het licht op en neer gaat
+  lamp: 0.6, // hoe warm er buiten af en toe een raam oplicht
+}
 const RUSTIG = matchMedia('(prefers-reduced-motion: reduce)')
 
 export class Wereld {
@@ -45,6 +55,9 @@ export class Wereld {
     this.wijst = null
     this.bez = { x: 0, y: OOG, z: 0, yaw: 0, pitch: 0 }
     this.draai = { yaw: 0, pitch: 0, doelYaw: 0, doelPitch: 0, los: 0 }
+    this.vaart = { v: 0, o: 0, d: 0 } // hoe hard je nu stapt en draait, 0 tot 1
+    this.sleep = { yaw: 0, pitch: 0 } // hoe hard je blik nog uitglijdt, radialen per seconde
+    this.hand = { x: 0, y: 0, doelX: 0, doelY: 0, kracht: 0 }
     this.vak = { x: 0, y: 0, b: 1, h: 1 }
     this.doelVak = null
     this.tweens = new Set()
@@ -103,7 +116,7 @@ export class Wereld {
   /** Voert doe(t) uit met t van 0 naar 1. Geeft een belofte terug. */
   animeer(ms, doe, { wacht = 0, sleutel = null } = {}) {
     if (sleutel) for (const t of this.tweens) if (t.sleutel === sleutel) this.tweens.delete(t)
-    return new Promise((klaar) => this.tweens.add({ start: performance.now() + wacht, ms: Math.max(1, ms), doe, klaar, sleutel }))
+    return new Promise((klaar) => this.tweens.add({ tijd: null, wacht, ms: Math.max(1, ms), doe, klaar, sleutel }))
   }
 
   // ---------- beeldvlak ----------
@@ -149,7 +162,7 @@ export class Wereld {
   }
 
   // ---------- binnen en buiten ----------
-  async ga(id) {
+  async ga(id, { meteen = false } = {}) {
     const laag = this.gangen.find((g) => g.id === id)
     const k = laag ? this.gang : id ? this.kamers[id] : null
     if ((k ? id : null) === this.plek && !this.overgang) return
@@ -159,6 +172,7 @@ export class Wereld {
     const vanBinnen = this.binnen
     for (const t of this.tweens) if (t.sleutel === 'los') this.tweens.delete(t)
     this.route = null
+    this.#stil()
     this.ring.visible = false
     this.actief = k
     this.plek = k ? id : null
@@ -180,13 +194,21 @@ export class Wereld {
       const hoog = this.uiteen
       this.animeer(LOS.vallen, (v) => (this.uiteen = hoog * (1 - glij(v ** 0.75))), { sleutel: 'los' })
     }
+    this.tocht = null
     const klaar = () => {
       if (beurt !== this.beurt) return
+      this.tocht = null
       this.overgang = false
       if (RUSTIG.matches) this.uiteen = 0
       this.binnen = k ? 1 : 0
       if (k) this.#hang(k)
       this.wek(400)
+    }
+    if (meteen && k) {
+      // de pagina is herladen terwijl je hier al stond: je staat er gewoon weer
+      this.bez = doelB
+      this.pose = poseVan(doelB, this.#hoek())
+      return klaar()
     }
     if (teVoet) {
       // te voet: door de gangen en over de trap, zoals in het echt
@@ -197,6 +219,7 @@ export class Wereld {
       let vorig = 0
       const duur = klem(900 + r.lengte * 230, 1200, 6500)
       let klok = 0
+      if (vorige && vorige !== k) this.tocht = { van: vorige, naar: k, vanB: { ...b }, vanMee: [...(vorige.mee || [0, 0, 0])], vanDeel: vorige.deel ?? 1, naarB: doelB, s: 0, lengte: r.lengte }
       await this.animeer(duur, (t) => {
         if (beurt !== this.beurt) return
         const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2
@@ -206,10 +229,11 @@ export class Wereld {
         const plat = Math.hypot(vx - x, vz - z)
         if (plat > 0.15) yaw = mengHoek(yaw, Math.atan2(x - vx, z - vz), 1 - Math.exp(-(s - vorig) * 1.6))
         vorig = s
+        if (this.tocht) this.tocht.s = s
         const eind = zacht(klem((t - 0.72) / 0.28, 0, 1))
         // je hoofd volgt de trap traag, even traag op elk toestel
         const kijk = klem((vy - y) * 0.35, -0.5, 0.4) * (1 - eind) + doelB.pitch * eind
-        const pitch = t >= 1 ? doelB.pitch : b.pitch + (kijk - b.pitch) * (1 - Math.exp(-(t - klok) * duur * 0.0077))
+        const pitch = t >= 1 ? doelB.pitch : b.pitch + (kijk - b.pitch) * (1 - Math.exp(-Math.max(0, t - klok) * duur * 0.0077))
         klok = t
         Object.assign(b, { x, y, z, yaw: mengHoek(yaw, doelB.yaw, eind), pitch })
         zweef(t, duur, LOS.teVoet, 0.9)
@@ -252,7 +276,7 @@ export class Wereld {
     k.wolk.laad(this.kwaliteit.binnen, () => this.wek())
     k.wolk.wacht.then(() => {
       if (this.actief !== k) return
-      for (const b of Object.values(this.kamers)) if (b !== k && this.#buiten(b, this.bez) < 2.5) b.wolk.laad(this.kwaliteit.buur, () => this.wek())
+      for (const b of Object.values(this.kamers)) if (b !== k && (b.verdiep === k.verdiep || this.#buiten(b, this.bez) < 2.5)) b.wolk.laad(this.kwaliteit.buur, () => this.wek())
     })
   }
   /** Afstand van een plek tot de doos van een ruimte; 0 = erin. */
@@ -375,10 +399,72 @@ export class Wereld {
     const [px, py, pz] = this.pad.p[beste]
     this.route = this.pad.route(this.bez, { x: px, y: py, z: pz })
     this.route.s = 0
+    this.route.v = 0
+    this.#stil()
     this.ring.position.set(px, py - OOG + 0.03, pz)
     this.ring.visible = true
     this.op.gestapt?.()
     this.wek(400)
+  }
+
+  /** Alles wat nog beweegt, valt stil. */
+  #stil() {
+    Object.assign(this.vaart, { v: 0, o: 0, d: 0 })
+    this.sleep.yaw = this.sleep.pitch = 0
+  }
+
+  /** Je vinger of muis veegt over het beeld: hoe sneller, hoe meer de punten wijken. */
+  #veeg(e, tik = false) {
+    const h = this.hand
+    if (RUSTIG.matches) return
+    const afstand = Math.hypot(e.clientX - h.doelX, e.clientY - h.doelY)
+    h.doelX = e.clientX
+    h.doelY = e.clientY
+    if (tik || h.kracht < 0.02) [h.x, h.y] = [h.doelX, h.doelY]
+    h.kracht = Math.min(1, h.kracht + (tik ? 0.3 : Math.min(afstand, 60) / 220))
+    this.wek()
+  }
+
+  /** De punten rond je hand en je pad, het ademen, het licht en de lampen achter de ramen. */
+  #leef(nu, dt) {
+    const h = this.hand
+    const na = (ms) => 1 - Math.exp((-dt * 1000) / ms)
+    if (h.kracht > 0.004) {
+      h.x += (h.doelX - h.x) * na(70)
+      h.y += (h.doelY - h.y) * na(70)
+      h.kracht *= Math.exp(-dt * 1.7)
+      const m = this.cam.projectionMatrix.elements
+      VINGER.value.set(((h.x / this.W) * 2 - 1 + m[8]) / m[0], (1 - (h.y / this.Hs) * 2 + m[9]) / m[5], LEVEN.vinger * h.kracht, 0.28 + 1.1 * (1 - this.binnen))
+      this.wek()
+    } else VINGER.value.z = h.kracht = 0
+
+    const b = this.bez
+    const l = (this.loopt ??= { x: b.x, y: b.y, z: b.z, kracht: 0 })
+    const snel = this.actief && this.binnen > 0.95 ? Math.min(1, Math.hypot(b.x - l.x, b.y - l.y, b.z - l.z) / 0.35) : 0
+    l.kracht += (snel - l.kracht) * na(snel > l.kracht ? 160 : 800)
+    if (l.kracht < 0.01) l.kracht = 0
+    else this.wek()
+    // wat je ziet wijken volgt net achter je aan
+    if (snel || l.kracht) for (const a of ['x', 'y', 'z']) l[a] += (b[a] - l[a]) * na(150)
+    else Object.assign(l, { x: b.x, y: b.y, z: b.z })
+    LOOP.value.set(l.x, l.y - 0.5, l.z, LEVEN.kielzog * l.kracht)
+
+    ADEM.value = LEVEN.adem * this.binnen + LEVEN.ademBuiten * (1 - this.binnen)
+    WOLKEN.value = LEVEN.wolken
+
+    // buiten: om de zoveel seconden gaat er ergens zacht een lamp aan en weer uit
+    const kamers = Object.values(this.kamers).filter((k) => !k.gang)
+    const lamp = (this.lamp ??= { k: null, vanaf: nu + 4000 })
+    if (this.actief || this.overgang) Object.assign(lamp, { k: null, vanaf: nu + 3000 })
+    else if (nu > lamp.vanaf + 9500) Object.assign(lamp, { k: null, vanaf: nu + 1500 + Math.random() * 5000 })
+    else if (!lamp.k && nu > lamp.vanaf) lamp.k = kamers[Math.floor(Math.random() * kamers.length)]
+    const t = (nu - lamp.vanaf) / 1000
+    const doel = lamp.k ? LEVEN.lamp * zacht(klem(t / 3, 0, 1)) * (1 - zacht(klem((t - 5.5) / 4, 0, 1))) : 0
+    for (const k of kamers) {
+      const u = k.wolk.u.uWarm
+      u.value += ((k === lamp.k ? doel : 0) - u.value) * na(250)
+      if (u.value < 0.003) u.value = 0
+    }
   }
 
   #luister() {
@@ -390,10 +476,14 @@ export class Wereld {
       try { c.setPointerCapture(e.pointerId) } catch { /* pointer is al weg */ }
       vingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
       if (vingers.size === 1) ver = 0
+      this.sleep.yaw = this.sleep.pitch = 0
+      this.#veeg(e, true)
       knijp = 0
       this.wek()
     })
+    let toen = 0
     c.addEventListener('pointermove', (e) => {
+      this.#veeg(e)
       const v = vingers.get(e.pointerId)
       if (!v) {
         if (e.pointerType === 'mouse' && !this.actief && !this.overgang) {
@@ -420,6 +510,14 @@ export class Wereld {
       if (ver < 7) return
       if (this.actief && !this.overgang) {
         const g = 0.0042
+        const s = this.sleep
+        const ms = klem(e.timeStamp - toen, 8, 80)
+        toen = e.timeStamp
+        if (LEVEN.uitloop && !RUSTIG.matches) {
+          // onthoud hoe snel je veegt, voor als je loslaat
+          s.vy = klem((s.vy || 0) * 0.5 + ((dx * g) / ms) * 500, -4, 4)
+          s.vp = klem((s.vp || 0) * 0.5 + ((dy * g) / ms) * 500, -2, 2)
+        }
         this.bez.yaw += dx * g
         this.bez.pitch = klem(this.bez.pitch + dy * g, -1.2, 1.2)
         this.op.gekeken?.()
@@ -432,6 +530,10 @@ export class Wereld {
     })
     const los = (e) => {
       if (!vingers.delete(e.pointerId)) return
+      const s = this.sleep
+      if (this.actief && !this.overgang && !vingers.size && ver >= 7 && e.timeStamp - toen < 70) [s.yaw, s.pitch] = [s.vy || 0, s.vp || 0]
+      s.vy = s.vp = 0
+      this.wek()
       if (e.type === 'pointerup' && ver < 7 && !vingers.size) this.#tik(e.clientX, e.clientY)
     }
     c.addEventListener('pointerup', los)
@@ -459,11 +561,15 @@ export class Wereld {
   // ---------- tekenen ----------
   tick(nu) {
     requestAnimationFrame(this.tick)
-    const dt = Math.min(0.05, (nu - (this.laatst || nu)) / 1000)
+    const voorbij = Math.max(0, nu - (this.laatst || nu))
+    const dt = Math.min(0.05, voorbij / 1000)
     this.laatst = nu
     for (const t of this.tweens) {
-      const p = klem((nu - t.start) / t.ms, 0, 1)
-      if (nu < t.start) {
+      // hapert het toestel, dan wacht de reis even: ze slaat nooit een stuk over
+      const reis = t.sleutel === 'ga' || t.sleutel === 'los'
+      t.tijd = t.tijd === null ? -t.wacht : t.tijd + (reis ? Math.min(voorbij, 50) : voorbij)
+      const p = klem(t.tijd / t.ms, 0, 1)
+      if (t.tijd < 0) {
         this.wek()
         continue
       }
@@ -511,6 +617,7 @@ export class Wereld {
       if (this.wenk !== wenk) this.wek()
       this.gevel.u.uDeur.value.w = this.wenk * (RUSTIG.matches ? 0.6 : 0.58 + 0.2 * Math.sin(nu / 750))
     }
+    if (!RUSTIG.matches) this.#leef(nu, dt)
     const dof = this.wijst && !this.actief ? 1 : 0
     this.dof = (this.dof || 0) + (dof - (this.dof || 0)) * (1 - Math.exp(-dt * 6))
     if (Math.abs(dof - this.dof) > 0.004) this.wek()
@@ -528,14 +635,32 @@ export class Wereld {
     const v = (t.has('ArrowUp') || t.has('KeyW') || t.has('KeyZ') ? 1 : 0) - (t.has('ArrowDown') || t.has('KeyS') ? 1 : 0)
     const o = (t.has('KeyD') ? 1 : 0) - (t.has('KeyA') || t.has('KeyQ') ? 1 : 0)
     const d = (t.has('ArrowLeft') ? 1 : 0) - (t.has('ArrowRight') ? 1 : 0)
-    if (d) {
-      b.yaw += d * dt * 1.7
+    const g = this.vaart
+    for (const [as, doel] of [['v', v], ['o', o], ['d', d]]) {
+      g[as] = RUSTIG.matches ? doel : g[as] + (doel - g[as]) * (1 - Math.exp(-dt * (doel ? 12 : 9)))
+      if (Math.abs(doel - g[as]) < 0.01) g[as] = doel
+    }
+    if (g.d) {
+      b.yaw += g.d * dt * 1.7
       this.wek()
     }
-    if (v || o) this.loop(v * dt * 2.3, o * dt * 2.3)
+    if (g.v || g.o) this.loop(g.v * dt * 2.3, g.o * dt * 2.3)
+    // je blik glijdt nog even door nadat je loslaat
+    const s = this.sleep
+    if (s.yaw || s.pitch) {
+      b.yaw += s.yaw * dt
+      b.pitch = klem(b.pitch + s.pitch * dt, -1.2, 1.2)
+      const rem = Math.exp(-dt / LEVEN.uitloop)
+      s.yaw *= rem
+      s.pitch *= rem
+      if (Math.abs(s.yaw) + Math.abs(s.pitch) < 0.01) s.yaw = s.pitch = 0
+      this.wek()
+    }
     if (this.route) {
       const r = this.route
-      r.s += Math.min(2.4, 0.6 + (r.lengte - r.s) * 2.2) * dt
+      const snel = Math.min(2.4, 0.2 + (r.lengte - r.s) * 2.4) // je komt zacht op gang en loopt zacht uit
+      r.v = RUSTIG.matches ? snel : Math.min(snel, r.v + (snel - r.v) * (1 - Math.exp(-dt * 9)) + dt)
+      r.s += r.v * dt
       const [x, y, z] = opRoute(r, r.s)
       Object.assign(b, { x, y, z })
       if (r.s >= r.lengte - 0.03) this.route = null
@@ -552,6 +677,49 @@ export class Wereld {
     this.pose = poseVan(b, this.#hoek())
   }
 
+  /** Hoeveel van de vertrek- of aankomstruimte er nu rond je hangt, 0 tot 1. */
+  #zwerm() {
+    const { van, naar } = this.tocht
+    return Math.max(van.gang ? 0 : van.deel, naar.gang ? 0 : naar.deel)
+  }
+
+  /**
+   * Te voet van ruimte naar ruimte reist de ruimte waar je staat een eind met je mee terwijl
+   * ze oplost, en de volgende vormt zich rond jou. Zo zie je nooit een ruimte van buitenaf in
+   * het zwart hangen. Geeft terug welk deel van de punten van k je ziet.
+   */
+  #reis(k, deel, dt) {
+    const t = this.tocht
+    const mee = [0, 0, 0]
+    if (t && !k.gang) {
+      const bocht = Math.min(4.5, t.lengte * 0.75)
+      const samen = (b, al = mee) => ['x', 'y', 'z'].forEach((a, i) => (mee[i] = al[i] + (this.bez[a] - b[a]) * 0.85))
+      deel = 0
+      if (k === t.van) {
+        // wissel je onderweg van bestemming, dan vertrekt ze van waar ze toen hing
+        deel = t.vanDeel * (1 - zacht(klem((t.s - 0.3) / bocht, 0, 1)))
+        samen(t.vanB, t.vanMee)
+      } else if (k === t.naar) {
+        // van bij het vertrek hangt ze al ijl rond je, zodat er nooit een zwart gat valt
+        deel = Math.max(0.35 * zacht(klem(t.s / 0.5, 0, 1)), zacht(klem((t.s - t.lengte + bocht + 0.3) / bocht, 0, 1)))
+        samen(t.naarB)
+      }
+    } else if (t) deel *= 1 - 0.75 * this.#zwerm()
+    k.deel ??= deel
+    k.mee ??= mee
+    if (k.deel < 0.02) k.mee = [...mee] // nog onzichtbaar: meteen op haar plaats
+    k.deel += (deel - k.deel) * (1 - Math.exp(-dt * 9))
+    if (Math.abs(deel - k.deel) < 0.004) k.deel = deel
+    else this.wek()
+    for (let i = 0; i < 3; i++) {
+      k.mee[i] += (mee[i] - k.mee[i]) * (1 - Math.exp(-dt * 12))
+      if (Math.abs(mee[i] - k.mee[i]) < 0.001) k.mee[i] = mee[i]
+      else this.wek()
+    }
+    k.wolk.obj.position.set(k.mx + k.mee[0], k.y + k.mee[1], k.mz + k.mee[2])
+    return k.deel
+  }
+
   #teken(nu, dt) {
     zetCamera(this.cam, this.pose, this.vak, this.W, this.Hs)
     const dpr = this.r.getPixelRatio()
@@ -565,7 +733,7 @@ export class Wereld {
       // binnen zie je ook wat vlakbij ligt, door de deuropeningen
       const weg = this.#buiten(k, this.bez)
       const zelfde = this.bez.y > k.y && this.bez.y < k.y + k.h // ver kijken kan enkel op hetzelfde verdiep
-      const deel = hier ? 1 : Math.max(1 - b, klem(1.6 - (weg - (zelfde ? k.ver : 0)) / 1.6, 0, 1))
+      const deel = this.#reis(k, hier ? 1 : Math.max(1 - b, klem(1.6 - (weg - (zelfde ? k.ver : 0)) / 1.6, 0, 1)), dt)
       u.uDeel.value = deel
       k.wolk.obj.visible = deel > 0.01
       const veel = !hier && weg > 2.5 ? this.kwaliteit.buur : this.kwaliteit.binnen
@@ -582,7 +750,7 @@ export class Wereld {
       // buiten schemeren de ruimtes door de gevel, de aangewezen ruimte het sterkst
       u.uHelder.value = b ** 3 * this.felheid + (1 - b) * (0.06 + 0.26 * u.uKleur.value - 0.045 * this.dof)
       // binnen dekken meubels de muur erachter af, buiten kijk je overal doorheen
-      k.wolk.dicht.visible = b > 0.6
+      k.wolk.dicht.visible = b > 0.6 && !(k.gang && this.tocht && this.#zwerm() > 0.15)
     }
     for (const w of [this.gevel, this.logo]) {
       if (!w) continue

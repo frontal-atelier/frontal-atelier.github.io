@@ -4,13 +4,21 @@ import * as THREE from 'three'
 const KOP = 64
 /** Eén klok voor al het zwevende stof. */
 export const TIJD = { value: 0 }
+// wat jij doet, gedeeld door alle wolken: je vinger (richting x en y, kracht, straal in meter),
+// waar je loopt (plek + kracht), hoe diep het gebouw ademt (meter) en hoe sterk het licht wisselt
+export const VINGER = { value: new THREE.Vector4(0, 0, 0, 0.3) }
+export const LOOP = { value: new THREE.Vector4(0, 0, 0, 0) }
+export const ADEM = { value: 0 }
+export const WOLKEN = { value: 0 }
 
 // Twee keer dezelfde punten: eerst onzichtbaar en dik, zodat meubels de muur erachter
 // afdekken (DICHT), dan als fijne lichtpuntjes die bij elkaar optellen.
 const vertex = /* glsl */ `
 uniform vec3 uMin, uMax, uMaat, uGlans;
 uniform mat4 uScan;
-uniform float uStap, uGrof, uSchaal, uMinPx, uMaxPx, uBouw, uPlat, uDeel, uLicht, uKleur, uDuo, uHelder, uTijd, uStof, uMist, uVlak, uKant, uUiteen;
+uniform float uStap, uGrof, uSchaal, uMinPx, uMaxPx, uBouw, uPlat, uDeel, uLicht, uKleur, uDuo, uHelder, uTijd, uStof, uMist, uVlak, uKant, uUiteen, uAdem, uWolken, uWarm;
+uniform vec4 uVinger, uLoop;
+uniform vec2 uRitme; // tempo en fase: elke ruimte ademt op haar eigen maat
 uniform vec4 uWervel; // plek + voortgang
 uniform vec4 uDeur; // van x, tot x, hoogte, hoe fel
 attribute vec4 punt; // x, y, z en kleur (RGB565)
@@ -48,6 +56,19 @@ void main() {
     p += uit * (0.05 + 0.10 * b + 0.65 * b * b * b * b * b) * kant3;
   }
 
+  // ademen: een trage golf van enkele millimeters, waarin buren samen bewegen
+  if (uAdem > 0.0) {
+    float golf = sin(dot(p, vec3(1.3, 0.9, 1.1)) + uTijd * uRitme.x + uRitme.y) + 0.6 * sin(dot(p, vec3(-0.8, 1.7, 0.6)) - uTijd * uRitme.x * 0.63 + uRitme.y * 2.0);
+    p += uAdem * golf * vec3(sin(p.z * 0.7 + uRitme.y), 0.5, cos(p.x * 0.7));
+  }
+
+  // kielzog: wat vlak langs je pad ligt, wijkt even en valt achter je terug
+  if (uLoop.w > 0.0) {
+    vec3 q = (modelMatrix * vec4(p, 1.0)).xyz - uLoop.xyz;
+    q.y *= 0.4;
+    p += normalize(q + 0.001) * exp(-dot(q, q) / 0.8) * uLoop.w * (0.03 + 0.2 * h2 * h2);
+  }
+
   // opbouw: de punten waaien van onder naar boven op hun plaats
   float s = clamp(uBouw * 1.7 - 0.4 * p.y / uMaat.y - 0.3 * h, 0.0, 1.0);
   s = 1.0 - pow(1.0 - s, 3.0);
@@ -67,6 +88,15 @@ void main() {
   p.z = mix(p.z, uVlak, uPlat);
 
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  // je vinger of muis duwt de punten opzij, op elke diepte even breed
+  float duw = 0.0;
+  if (uVinger.z > 0.0) {
+    vec3 straal = normalize(vec3(uVinger.xy, -1.0));
+    vec3 q = mv.xyz - straal * dot(mv.xyz, straal);
+    float af = length(q);
+    duw = exp(-af * af / (uVinger.w * uVinger.w)) * uVinger.z;
+    mv.xyz += q / max(af, 0.02) * duw * uVinger.w * (0.04 + 0.9 * h2 * h2);
+  }
   float ver = max(-mv.z, 0.01);
   weg += step(ver, 0.25 + 0.5 * h * h); // vlak voor de camera lost alles op
   float cel = uStap * uSchaal / ver; // afstand tussen twee punten, in pixels
@@ -79,8 +109,8 @@ void main() {
   // punten die ver wegwaaien of vlak voor je neus hangen dekken onderweg niets af,
   // anders drijven er zwarte blokjes door het beeld
   float dik = uGrof * uSchaal / ver * 1.25;
-  gl_PointSize = clamp(dik, 1.0, 60.0) * (1.0 - 0.3 * uit);
-  weg += step(0.3, uit * waaier) + step((7.0 + 9.0 * h2) * pow(50.0, 1.0 - smoothstep(0.0, 0.3, uUiteen)), dik);
+  gl_PointSize = clamp(dik, 1.0, 160.0) * (1.0 - 0.3 * uit);
+  weg += step(0.12, duw) + step(0.3, uit * waaier) + step((7.0 + 9.0 * h2) * pow(50.0, 1.0 - smoothstep(0.0, 0.3, uUiteen)), dik);
   // enkel de diepte schuift op, niet de plek op het scherm; langs een muur wat meer
   float speling = 0.012 + 0.006 * ver + 0.7 * uGrof * (0.7 + sqrt(1.0 - recht * recht) / max(recht, 0.05)) + 0.4 * uUiteen;
   weg += los + step(s, 0.98);
@@ -104,7 +134,14 @@ void main() {
   vPx = clamp(cel * 0.62, uMinPx, uMaxPx);
   float kracht = min(1.0, cel * cel / (vPx * vPx) * 0.46 * pow(max(recht, 0.06), 0.5)); // randen iets feller
   kracht *= exp(-ver * uMist) * uHelder * smoothstep(0.0, 0.5, s) * (1.0 + los * 0.8) * (1.0 - 0.35 * uUiteen);
+  if (uWolken > 0.0) {
+    // het licht wisselt traag, alsof er buiten wolken voorbijgaan
+    vec3 q = (modelMatrix * vec4(p, 1.0)).xyz;
+    kracht *= 1.0 + uWolken * sin(q.x * 0.35 + q.z * 0.22 + uTijd * 0.21) * sin(q.y * 0.3 - uTijd * 0.13 + 1.3);
+  }
   vKleur = c * kracht;
+  // buiten gaat er af en toe achter een raam een warmer licht aan
+  if (uWarm > 0.0) vKleur = mix(vKleur, vec3(1.0, 0.6, 0.26) * dot(vKleur, vec3(0.8)), uWarm);
   if (uDeur.w > 0.0) {
     // de straatdeur gloeit, met een plasje licht op de stoep
     float naast = max(max(uDeur.x - p.x, p.x - uDeur.y), p.y - uDeur.z);
@@ -145,7 +182,7 @@ export class Wolk {
       uMin: { value: new THREE.Vector3(...kop.min) }, uMax: { value: new THREE.Vector3(...kop.max) }, uMaat: { value: new THREE.Vector3(...kop.maat) },
       uScan: { value: new THREE.Matrix4() }, uStap: { value: 0.02 }, uGrof: { value: (kop.stap || 0.03) * 2 }, uKant: { value: kop.kant ? 1 : 0 }, uSchaal: { value: 1000 },
       uMinPx: { value: 1.4 }, uMaxPx: { value: 4 }, uBouw: { value: 0 }, uPlat: { value: 0 }, uDeel: { value: 1 }, uLicht: { value: 1 }, uHelder: { value: 1 },
-      uKleur: { value: 0 }, uDuo: { value: duo }, uVlak: { value: 0 }, uUiteen: { value: 0 }, uWervel: { value: new THREE.Vector4(0, 0, 0, 0) }, uDeur: { value: new THREE.Vector4(0, 0, 0, 0) }, uTijd: TIJD, uStof: { value: stof }, uMist: { value: 0 },
+      uKleur: { value: 0 }, uDuo: { value: duo }, uVlak: { value: 0 }, uUiteen: { value: 0 }, uVinger: VINGER, uLoop: LOOP, uAdem: ADEM, uWolken: WOLKEN, uWarm: { value: 0 }, uRitme: { value: new THREE.Vector2(0.45 + 0.3 * Math.random(), 6.28 * Math.random()) }, uWervel: { value: new THREE.Vector4(0, 0, 0, 0) }, uDeur: { value: new THREE.Vector4(0, 0, 0, 0) }, uTijd: TIJD, uStof: { value: stof }, uMist: { value: 0 },
       uGlans: { value: new THREE.Vector3(1, 1, 1) },
     }
     const deel = { uniforms: this.u, vertexShader: vertex, fragmentShader: fragment }
