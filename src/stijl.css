@@ -88,7 +88,8 @@ body[data-stand='binnen'] #voor { opacity: 0; visibility: hidden; }
 .werk small { font-size: 14px; color: var(--dof); }
 .nota { font-size: 14px; color: var(--dof); }
 .nota code { font: inherit; color: var(--wit); overflow-wrap: anywhere; }
-.buren { display: flex; justify-content: space-between; gap: 16px; padding-right: 26px; border-top: 1px solid var(--lijn); }
+/* blijft onderaan staan, ook als er veel werk in de ruimte hangt */
+.buren { position: sticky; bottom: 0; background: #070a10; display: flex; justify-content: space-between; gap: 16px; padding-right: 26px; border-top: 1px solid var(--lijn); }
 .buren span { display: flex; flex-wrap: wrap; column-gap: 22px; }
 .buren a { display: flex; align-items: center; min-height: 54px; text-decoration: none; color: var(--dof); }
 .buren a:hover { color: #fff; }
@@ -135,7 +136,7 @@ body[data-stand='binnen'] #voor { opacity: 0; visibility: hidden; }
   .kop p { grid-row: 2; margin-top: 4px; }
   #vouw { display: block; line-height: 30px; color: var(--dof); }
   .lijf { padding: 12px 18px 26px; }
-  .buren { padding: 0 18px; }
+  .buren { padding: 0 18px; bottom: env(safe-area-inset-bottom); box-shadow: 0 40px 0 #070a10; }
   #hint { bottom: calc(100px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 760px) and (max-height: 700px) {
