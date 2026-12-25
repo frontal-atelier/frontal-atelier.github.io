@@ -12,7 +12,9 @@ const OOG = 1.5
 const graad = Math.PI / 180
 const klem = (v, a, b) => Math.max(a, Math.min(b, v))
 const VLUCHT = 2600 // ms van buiten naar binnen, of omgekeerd
-const LOS = { teVoet: 0.5, vlucht: 0.85, na: 1500 } // hoe ver de punten onderweg uiteengaan (0 = niet), en hoeveel ms ze na aankomst nodig hebben om samen te vallen
+// hoe ver de punten onderweg uiteengaan (0 = niet), hoeveel ms ze nodig hebben om weer
+// samen te vallen, en hoeveel ms voor je aankomt dat al begint
+const LOS = { teVoet: 0.5, vlucht: 0.85, vallen: 1500, vroeger: 500 }
 /** Onderweg komen de punten los; bij aankomst zijn ze dat nog voor een deel (rest). */
 const losKomen = (t, rest) => (t < 0.5 ? Math.sin(Math.PI * t) ** 1.5 : 1 - (1 - rest) * zacht(t * 2 - 1))
 const RUSTIG = matchMedia('(prefers-reduced-motion: reduce)')
@@ -167,13 +169,21 @@ export class Wereld {
     const teVoet = k && vanBinnen > 0.95 && !RUSTIG.matches
     this.maten(teVoet ? 420 : VLUCHT)
     const doelB = k && this.#ingang(k, laag)
+    // de punten komen los terwijl je vertrekt, en vallen al samen terwijl je nog aankomt
+    const los = this.uiteen || 0
+    let valt = false
+    const zweef = (t, duur, top, rest) => {
+      if (valt || RUSTIG.matches) return
+      this.uiteen = Math.max(los * (1 - t * 4), top * losKomen(t, rest))
+      if ((1 - t) * duur > LOS.vroeger) return
+      valt = true
+      const hoog = this.uiteen
+      this.animeer(LOS.vallen, (v) => (this.uiteen = hoog * (1 - glij(v ** 0.75))), { sleutel: 'los' })
+    }
     const klaar = () => {
       if (beurt !== this.beurt) return
       this.overgang = false
-      // je staat er al, en dan pas vallen de punten rustig op hun plaats
-      const los = this.uiteen || 0
       if (RUSTIG.matches) this.uiteen = 0
-      else this.animeer(LOS.na, (t) => (this.uiteen = los * (1 - glij(t ** 0.75))), { sleutel: 'los' })
       this.binnen = k ? 1 : 0
       if (k) this.#hang(k)
       this.wek(400)
@@ -186,7 +196,6 @@ export class Wereld {
       let yaw = begin
       let vorig = 0
       const duur = klem(900 + r.lengte * 230, 1200, 6500)
-      const los = this.uiteen || 0
       let klok = 0
       await this.animeer(duur, (t) => {
         if (beurt !== this.beurt) return
@@ -203,7 +212,7 @@ export class Wereld {
         const pitch = t >= 1 ? doelB.pitch : b.pitch + (kijk - b.pitch) * (1 - Math.exp(-(t - klok) * duur * 0.0077))
         klok = t
         Object.assign(b, { x, y, z, yaw: mengHoek(yaw, doelB.yaw, eind), pitch })
-        this.uiteen = Math.max(los * (1 - t * 4), LOS.teVoet * losKomen(t, 0.9))
+        zweef(t, duur, LOS.teVoet, 0.9)
         this.binnen = 1
         this.pose = poseVan(b, this.#hoek())
       }, { sleutel: 'ga' })
@@ -212,7 +221,6 @@ export class Wereld {
     // tussen buiten en binnen: je draait op je plek en glijdt recht door de gevel
     const plek = k ? doelB : { ...this.bez }
     const vanaf = this.#hoek()
-    const los = this.uiteen || 0
     if (k) this.bez = doelB
     await this.animeer(RUSTIG.matches ? 1 : VLUCHT, (t) => {
       if (beurt !== this.beurt) return
@@ -225,7 +233,7 @@ export class Wereld {
         const d = glij(t / 0.5)
         this.pose = mengPose(vanBinnen > 0.95 ? poseVan({ ...plek, yaw: mengHoek(plek.yaw, naar.yaw, d), pitch: plek.pitch * (1 - d) }, vanaf) : van, naar, s)
       }
-      this.uiteen = Math.max(los * (1 - t * 4), LOS.vlucht * losKomen(t, 0.55))
+      zweef(t, VLUCHT, LOS.vlucht, 0.55)
       this.binnen = vanBinnen + ((k ? 1 : 0) - vanBinnen) * s
     }, { sleutel: 'ga' })
     klaar()
