@@ -79,7 +79,21 @@ function route() {
   if (wereld && wereld.plek !== id) wereld.ga(id)
 }
 addEventListener('hashchange', route)
-const naarBuiten = () => (location.hash = '#/')
+// Binnen de site springen we zelf, zonder dat de browser navigeert: op een
+// http-adres (lokaal testen op iPad of iPhone) herlaadt WebKit anders bij elke
+// sprong de hele pagina, en begint je reis weer buiten. bugs.webkit.org/329136
+function naar(id) {
+  const adres = `#/${id || ''}`
+  if (location.hash !== adres) history.pushState(null, '', adres)
+  route()
+}
+addEventListener('click', (e) => {
+  const a = e.target.closest?.('a[href^="#/"]')
+  if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+  e.preventDefault()
+  naar(a.getAttribute('href').slice(2))
+})
+const naarBuiten = () => naar(null)
 buiten.addEventListener('click', naarBuiten)
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && nu && !$('#kijker').open) naarBuiten()
@@ -101,7 +115,7 @@ const logoEieren = []
 try {
   wereld = new Wereld($('#wereld'), inhoud, urls, {
     vak,
-    kies: (id) => (location.hash = `#/${id}`),
+    kies: naar,
     wijs: (id) => bellen.forEach((a) => a.classList.toggle('aan', a.dataset.ruimte === id)),
     wissel: (id) => history.replaceState(null, '', `#/${id}`) ?? route(),
     werk: (id, w) => kijker(inhoud.ruimtes[id], inhoud.ruimtes[id].werk.indexOf(w)),
