@@ -14,6 +14,10 @@ verdiepingen:
     nummer: 0
     ruimtes: [inkom]
 
+# De straatdeur in de gevel (x en hoogte in meter). Wie erop tikt, begint in de ruimte
+# die erbij staat. Na zoveel seconden op de site licht ze zacht geel op.
+deur: { ruimte: inkom, x: [2.1, 3.03], hoog: 2.38, na: 15 }
+
 # Waar elke ruimte staat, in meter. Vanaf de straat gezien: x = van links naar
 # rechts (0 is het midden van de gevel), y = hoogte boven de stoep, z = diepte
 # (0 is de gevel, negatief is verder naar achter). Deze maten komen uit de scan

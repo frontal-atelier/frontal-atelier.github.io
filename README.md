@@ -94,7 +94,9 @@ De indeling staat in `content/gebouw.yml`. Maak een map in `content/ruimtes/` me
 
 Waar je kan lopen staat in `content/looppad.json`: punten op ooghoogte, `[x, hoogte, z]` in meter. Je kan overal tot een halve meter naast dat pad staan.
 
-Alles komt uit scans, behalve het gangetje tussen de deur onder de trap en de studio van Michiel: dat is niet gefilmd en dus getekend.
+Alles komt uit scans, behalve het gangetje tussen de deur onder de trap en de studio van Michiel: dat is niet gefilmd en dus getekend. De trap van het toilet naar het tweede verdiep is een kopie van de trap eronder.
+
+Blijft iemand buiten staan, dan licht de straatdeur na 15 seconden zacht geel op. Dat stel je in bij `deur` in `content/gebouw.yml`.
 
 ## Easter eggs
 

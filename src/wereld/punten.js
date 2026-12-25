@@ -12,6 +12,7 @@ uniform vec3 uMin, uMax, uMaat, uGlans;
 uniform mat4 uScan;
 uniform float uStap, uGrof, uSchaal, uMinPx, uMaxPx, uBouw, uPlat, uDeel, uLicht, uKleur, uDuo, uHelder, uTijd, uStof, uMist, uVlak, uKant;
 uniform vec4 uWervel; // plek + voortgang
+uniform vec4 uDeur; // van x, tot x, hoogte, hoe fel
 attribute vec4 punt; // x, y, z en kleur (RGB565)
 varying vec3 vKleur;
 varying float vPx;
@@ -87,6 +88,15 @@ void main() {
   float kracht = min(1.0, cel * cel / (vPx * vPx) * 0.46 * pow(max(recht, 0.06), 0.5)); // randen iets feller
   kracht *= exp(-ver * uMist) * uHelder * smoothstep(0.0, 0.5, s) * (1.0 + los * 0.8);
   vKleur = c * kracht;
+  if (uDeur.w > 0.0) {
+    // de straatdeur gloeit, met een plasje licht op de stoep
+    float naast = max(max(uDeur.x - p.x, p.x - uDeur.y), p.y - uDeur.z);
+    float deur = smoothstep(0.09, 0.03, naast) * step(-0.5, p.z) * step(p.z, 0.12);
+    vec2 plas = vec2(p.x - 0.5 * (uDeur.x + uDeur.y), p.z * 0.75) / (uDeur.y - uDeur.x);
+    float stoep = step(p.y, 0.05) * step(0.05, p.z) * exp(-1.6 * dot(plas, plas));
+    float geel = uDeur.w * max(deur, 0.8 * stoep);
+    vKleur = mix(vKleur, vec3(1.0, 0.82, 0.05) * (dot(vKleur, vec3(0.4)) + 0.10 * kracht) * 2.6, geel);
+  }
   gl_PointSize = vPx;
   gl_Position = weg > 0.0 || s < 0.02 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv;
 #endif
@@ -118,7 +128,7 @@ export class Wolk {
       uMin: { value: new THREE.Vector3(...kop.min) }, uMax: { value: new THREE.Vector3(...kop.max) }, uMaat: { value: new THREE.Vector3(...kop.maat) },
       uScan: { value: new THREE.Matrix4() }, uStap: { value: 0.02 }, uGrof: { value: (kop.stap || 0.03) * 2 }, uKant: { value: kop.kant ? 1 : 0 }, uSchaal: { value: 1000 },
       uMinPx: { value: 1.4 }, uMaxPx: { value: 4 }, uBouw: { value: 0 }, uPlat: { value: 0 }, uDeel: { value: 1 }, uLicht: { value: 1 }, uHelder: { value: 1 },
-      uKleur: { value: 0 }, uDuo: { value: duo }, uVlak: { value: 0 }, uWervel: { value: new THREE.Vector4(0, 0, 0, 0) }, uTijd: TIJD, uStof: { value: stof }, uMist: { value: 0 },
+      uKleur: { value: 0 }, uDuo: { value: duo }, uVlak: { value: 0 }, uWervel: { value: new THREE.Vector4(0, 0, 0, 0) }, uDeur: { value: new THREE.Vector4(0, 0, 0, 0) }, uTijd: TIJD, uStof: { value: stof }, uMist: { value: 0 },
       uGlans: { value: new THREE.Vector3(1, 1, 1) },
     }
     const deel = { uniforms: this.u, vertexShader: vertex, fragmentShader: fragment }

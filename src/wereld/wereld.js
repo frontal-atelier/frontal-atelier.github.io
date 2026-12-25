@@ -29,6 +29,8 @@ export class Wereld {
     Object.assign(this, bouw(inhoud, urls, this.kwaliteit)) // groep, kamers, gevel, B, H, dak
     this.scene.add(this.groep)
     this.pad = new Pad(inhoud.gebouw.pad)
+    this.deur = inhoud.gebouw.deur
+    if (this.deur) this.gevel.u.uDeur.value.set(...this.deur.x, this.deur.hoog, 0)
     this.binnen = 0 // 0 = buiten, 1 = binnen
     this.actief = null
     this.wijst = null
@@ -258,6 +260,13 @@ export class Wereld {
     const s = this.#straal(x, y).ray
     const doos = new THREE.Box3()
     const p = new THREE.Vector3()
+    const { deur } = this
+    if (deur && Math.cos(this.draai.yaw) > 0.2) {
+      // de straatdeur gaat voor, met wat speling voor een vinger
+      doos.min.set(deur.x[0] - 0.25, -0.35, -0.4)
+      doos.max.set(deur.x[1] + 0.35, deur.hoog + 0.3, 0.3)
+      if (s.intersectBox(doos, p)) return this.kamers[deur.ruimte] || null
+    }
     let best = null
     let ver = Infinity
     for (const k of Object.values(this.kamers)) {
@@ -437,6 +446,15 @@ export class Wereld {
         u.value += (doel - u.value) * (1 - Math.exp(-dt * (doel ? 6 : 4)))
         this.wek()
       } else u.value = doel
+    }
+    // wie even buiten blijft kijken, krijgt een wenk: de straatdeur licht op en ademt
+    if (this.deur) {
+      const aan = !this.actief && !this.overgang && nu > this.deur.na * 1000
+      this.wenkSinds = aan ? this.wenkSinds || nu : 0
+      const wenk = this.wenk || 0
+      this.wenk = aan ? Math.max(wenk, zacht(klem((nu - this.wenkSinds) / 2600, 0, 1))) : wenk < 0.01 ? 0 : wenk * Math.exp(-dt * 7)
+      if (this.wenk !== wenk) this.wek()
+      this.gevel.u.uDeur.value.w = this.wenk * (RUSTIG.matches ? 0.6 : 0.58 + 0.2 * Math.sin(nu / 750))
     }
     const dof = this.wijst && !this.actief ? 1 : 0
     this.dof = (this.dof || 0) + (dof - (this.dof || 0)) * (1 - Math.exp(-dt * 6))
