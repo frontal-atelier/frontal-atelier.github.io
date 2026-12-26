@@ -54,7 +54,7 @@ export class Wereld {
     this.gang = Object.values(this.kamers).find((k) => k.gang)
     this.wijst = null
     this.bez = { x: 0, y: OOG, z: 0, yaw: 0, pitch: 0 }
-    this.draai = { yaw: 0, pitch: 0, doelYaw: 0, doelPitch: 0, los: 0 }
+    this.draai = { yaw: 0, pitch: 0, doelYaw: 0, doelPitch: 0, los: 0, vastYaw: 0, vastPitch: 0 }
     this.vaart = { v: 0, o: 0, d: 0 } // hoe hard je nu stapt en draait, 0 tot 1
     this.sleep = { yaw: 0, pitch: 0 } // hoe hard je blik nog uitglijdt, radialen per seconde
     this.hand = { x: 0, y: 0, doelX: 0, doelY: 0, kracht: 0 }
@@ -199,7 +199,11 @@ export class Wereld {
       this.overgang = false
       if (RUSTIG.matches) this.uiteen = 0
       this.binnen = k ? 1 : 0
-      if (k) this.#hang(k)
+      if (k) {
+        this.#hang(k)
+        // kom je straks weer buiten, dan staat het gebouw recht
+        for (const a in this.draai) this.draai[a] = 0
+      }
       this.wek(400)
     }
     if (teVoet) {
@@ -476,6 +480,8 @@ export class Wereld {
       this.wek()
     })
     let toen = 0
+    // buiten draait het gebouw een beetje mee met je muis
+    const volg = (e) => [-(e.clientX / this.W - 0.5) * 0.24, -(e.clientY / this.Hs) * 0.07]
     c.addEventListener('pointermove', (e) => {
       this.#veeg(e)
       const v = vingers.get(e.pointerId)
@@ -484,8 +490,9 @@ export class Wereld {
           const k = this.#kamerOnder(e.clientX, e.clientY)
           this.wijs(k?.id || null)
           c.style.cursor = k ? 'pointer' : ''
-          this.draai.doelYaw = -(e.clientX / this.W - 0.5) * 0.24
-          this.draai.doelPitch = -(e.clientY / this.Hs) * 0.07
+          const [yaw, pitch] = volg(e)
+          this.draai.doelYaw = this.draai.vastYaw + yaw
+          this.draai.doelPitch = klem(this.draai.vastPitch + pitch, -0.75, 0.05)
         } else if (e.pointerType === 'mouse' && this.actief && !this.overgang) c.style.cursor = this.actief.werk?.raak(this.#straal(e.clientX, e.clientY)) ? 'pointer' : 'grab'
         return
       }
@@ -516,7 +523,8 @@ export class Wereld {
         this.bez.pitch = klem(this.bez.pitch + dy * g, -1.2, 1.2)
         this.op.gekeken?.()
       } else if (!this.actief) {
-        this.draai.los = performance.now() + 2600
+        // een vinger laat het los en het draait terug, met de muis blijft het staan
+        this.draai.los = e.pointerType === 'mouse' ? 0 : performance.now() + 2600
         this.draai.doelYaw -= dx * 0.007
         this.draai.doelPitch = klem(this.draai.doelPitch - dy * 0.003, -0.75, 0.05)
       }
@@ -527,6 +535,12 @@ export class Wereld {
       const s = this.sleep
       if (this.actief && !this.overgang && !vingers.size && ver >= 7 && e.timeStamp - toen < 70) [s.yaw, s.pitch] = [s.vy || 0, s.vp || 0]
       s.vy = s.vp = 0
+      if (e.pointerType === 'mouse' && !this.actief && ver >= 7) {
+        // vanaf hier volgt het weer je muis, vertrekkend van waar je het neerzet
+        const [yaw, pitch] = volg(e)
+        this.draai.vastYaw = this.draai.doelYaw - yaw
+        this.draai.vastPitch = this.draai.doelPitch - pitch
+      }
       this.wek()
       if (e.type === 'pointerup' && ver < 7 && !vingers.size) this.#tik(e.clientX, e.clientY)
     }
@@ -576,7 +590,7 @@ export class Wereld {
       if (d.los && nu > d.los) {
         // laat los: het gebouw draait terug naar frontaal
         d.los = 0
-        d.doelYaw = d.doelPitch = 0
+        d.doelYaw = d.doelPitch = d.vastYaw = d.vastPitch = 0
         d.yaw = ((d.yaw + Math.PI) % 6.283185307) - Math.PI
       }
       const s = 1 - Math.exp(-dt * 5)
